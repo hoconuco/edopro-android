@@ -27,7 +27,7 @@ import java.io.StringWriter;
  */
 final class CrashReport {
 	private static final String TAG = "EDOProCrash";
-	private static final String JAVA_FILE = "crash-java.txt";
+	static final String JAVA_FILE = "crash-java.txt";
 	private static final String MARKER = "session-running";
 
 	private CrashReport() {
@@ -39,8 +39,13 @@ final class CrashReport {
 		installJavaHandler(dir);
 
 		String report = null;
+		final var pending = new File(dir, EdoproApp.PENDING_FILE);
 		final var javaFile = new File(dir, JAVA_FILE);
-		if (javaFile.exists()) {
+		if (pending.exists()) {
+			report = read(pending);
+			pending.delete();
+			javaFile.delete();
+		} else if (javaFile.exists()) {
 			report = read(javaFile);
 			javaFile.delete();
 		} else if (new File(dir, MARKER).exists()) {
@@ -74,7 +79,7 @@ final class CrashReport {
 		}
 	}
 
-	private static void installJavaHandler(File dir) {
+	static void installJavaHandler(File dir) {
 		final var previous = Thread.getDefaultUncaughtExceptionHandler();
 		if (previous instanceof Handler)
 			return;
@@ -105,7 +110,7 @@ final class CrashReport {
 		}
 	}
 
-	private static String header() {
+	static String header() {
 		return "EDOPro Duo " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")\n"
 				+ "Device: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
 				+ ", Android " + android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + ")\n"
@@ -150,7 +155,7 @@ final class CrashReport {
 		}
 	}
 
-	private static String read(File f) {
+	static String read(File f) {
 		final var sb = new StringBuilder();
 		try (var r = new BufferedReader(new FileReader(f))) {
 			String line;
@@ -165,7 +170,7 @@ final class CrashReport {
 		final var preview = report.length() > 3000 ? "…" + report.substring(report.length() - 3000) : report;
 		new AlertDialog.Builder(activity)
 				.setTitle("EDOPro Duo closed unexpectedly last time")
-				.setMessage("Copy this report and paste it to whoever is helping you.\n\n" + preview)
+				.setMessage("A copy was also saved in your Download folder. Copy this report and paste it to whoever is helping you.\n\n" + preview)
 				.setCancelable(false)
 				.setPositiveButton("Copy report", (d, w) -> {
 					final var cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
