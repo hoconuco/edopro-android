@@ -53,6 +53,18 @@ public class EpNativeActivity extends NativeActivity {
 
 	public static native void dualScreenTogglePanel();
 
+	public static native void dualScreenCombo(int which, int index);
+
+	public static native void dualScreenDeckCard(int op);
+
+	public static native void dualScreenPile(int which);
+
+	public static native void dualScreenPickCard(int index, boolean infoOnly);
+
+	public static native void dualScreenOpenPile(int location);
+
+	public static native void dualScreenRequestImage(int code);
+
 	private boolean use_windbot;
 
 	private StorageOperations storage;
@@ -490,6 +502,12 @@ public class EpNativeActivity extends NativeActivity {
 	public void dualScreenController(boolean active) {
 		if (dualScreen != null)
 			dualScreen.setController(active);
+	}
+
+	@SuppressWarnings("unused")
+	public void dualScreenCardImage(int code, byte[] image) {
+		if (dualScreen != null)
+			dualScreen.cardImage(code, image);
 	}
 
 	@SuppressWarnings("unused")

@@ -2,8 +2,10 @@ package io.github.edo9300.edopro;
 
 import android.annotation.TargetApi;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Presentation;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -25,7 +27,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Display;
@@ -33,7 +39,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.widget.ArrayAdapter;
+import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -43,16 +49,21 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Companion UI for devices with a second built-in screen (Retroid Pocket Duo, AYN Thor, ...).
  * <p>
- * The game keeps rendering on the activity's display. This class shows, on the other display:
- * the inspected card (art + full text), duel status (LP, turn, phase), touch copies of the
- * game's buttons (phases, card actions, prompts, deck editor tools), the duel log and chat,
- * and controller button hints. The native side pushes updates through
- * {@link EpNativeActivity}'s dualScreen* methods, which may be called from any thread; taps
- * go back through {@link EpNativeActivity#dualScreenClick(int)}.
+ * The game keeps rendering on the activity's display. The other display gets a screen tailored
+ * to what the game is doing:
+ * <ul>
+ * <li>Duel: LP/turn/phase bar, card actions, prompts, chain options, pile viewers, card info, log and chat.</li>
+ * <li>Deck editor: deck stats with an unsaved-changes warning, add/remove buttons for the shown card,
+ * quick type filters and search, deck and banlist pickers, and the editor's tools.</li>
+ * <li>Main menu: quick launch buttons and the theme picker.</li>
+ * </ul>
+ * The native side pushes updates through {@link EpNativeActivity}'s dualScreen* methods, which
+ * may be called from any thread; taps go back through the EpNativeActivity.dualScreen* natives.
  * <p>
  * State lives here rather than in the Presentation so that it survives the secondary
  * screen being turned off and on again (the Duo lets you do that with the function key).
@@ -62,31 +73,81 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	private static final String TAG = "EDOProDualScreen";
 	private static final int MAX_LINES = 500;
 
-	/* Palette, matched to the game's purple hex theme */
-	private static final int BG_TOP = Color.rgb(22, 14, 46);
-	private static final int BG_BOTTOM = Color.rgb(8, 6, 20);
-	private static final int HEX_LINE = Color.argb(46, 140, 110, 255);
-	private static final int GLOW_WARM = Color.argb(70, 255, 120, 40);
-	private static final int GLOW_COOL = Color.argb(80, 124, 58, 237);
-	private static final int PANEL = Color.argb(215, 22, 17, 48);
-	private static final int PANEL_BORDER = Color.argb(160, 124, 92, 246);
-	private static final int TEXT = Color.rgb(242, 239, 255);
-	private static final int SUBTLE = Color.rgb(168, 160, 205);
-	private static final int ACCENT = Color.rgb(196, 160, 255);
-	private static final int GOLD = Color.rgb(250, 204, 21);
-	private static final int BTN_TOP = Color.rgb(139, 92, 246);
-	private static final int BTN_BOTTOM = Color.rgb(91, 33, 182);
-	private static final int BTN_PRESSED = Color.rgb(67, 26, 140);
-	private static final int BTN_EDGE = Color.rgb(196, 170, 255);
-	private static final int LP_SELF = Color.rgb(96, 205, 255);
-	private static final int LP_OPP = Color.rgb(255, 120, 140);
+	/* ---------------- themes ---------------- */
+
+	private static final class Theme {
+		final String id, name;
+		final int bgTop, bgBottom, hexLine, glowA, glowB, panel, border, text, subtle, accent, highlight,
+				onHighlight, btnTop, btnBottom, btnPressed, btnEdge, btnText, lpSelf, lpOpp;
+
+		Theme(String id, String name, int bgTop, int bgBottom, int hexLine, int glowA, int glowB, int panel, int border,
+			  int text, int subtle, int accent, int highlight, int onHighlight, int btnTop, int btnBottom,
+			  int btnPressed, int btnEdge, int btnText, int lpSelf, int lpOpp) {
+			this.id = id;
+			this.name = name;
+			this.bgTop = bgTop;
+			this.bgBottom = bgBottom;
+			this.hexLine = hexLine;
+			this.glowA = glowA;
+			this.glowB = glowB;
+			this.panel = panel;
+			this.border = border;
+			this.text = text;
+			this.subtle = subtle;
+			this.accent = accent;
+			this.highlight = highlight;
+			this.onHighlight = onHighlight;
+			this.btnTop = btnTop;
+			this.btnBottom = btnBottom;
+			this.btnPressed = btnPressed;
+			this.btnEdge = btnEdge;
+			this.btnText = btnText;
+			this.lpSelf = lpSelf;
+			this.lpOpp = lpOpp;
+		}
+	}
+
+	private static final Theme[] THEMES = {
+			new Theme("obsidian", "Obsidian Gold",
+					Color.rgb(20, 17, 10), Color.rgb(3, 3, 2), Color.argb(54, 212, 175, 55),
+					Color.argb(70, 212, 160, 40), Color.argb(55, 255, 210, 90),
+					Color.argb(225, 14, 12, 8), Color.argb(170, 212, 175, 55),
+					Color.rgb(247, 241, 225), Color.rgb(184, 169, 127), Color.rgb(233, 196, 106),
+					Color.rgb(255, 210, 74), Color.rgb(30, 22, 4),
+					Color.rgb(64, 52, 22), Color.rgb(26, 21, 9), Color.rgb(92, 72, 18), Color.rgb(212, 175, 55),
+					Color.rgb(255, 231, 163), Color.rgb(120, 200, 255), Color.rgb(255, 120, 120)),
+			new Theme("ignis", "Ignis Purple",
+					Color.rgb(22, 14, 46), Color.rgb(8, 6, 20), Color.argb(46, 140, 110, 255),
+					Color.argb(80, 124, 58, 237), Color.argb(70, 255, 120, 40),
+					Color.argb(215, 22, 17, 48), Color.argb(160, 124, 92, 246),
+					Color.rgb(242, 239, 255), Color.rgb(168, 160, 205), Color.rgb(196, 160, 255),
+					Color.rgb(250, 204, 21), Color.rgb(30, 20, 0),
+					Color.rgb(139, 92, 246), Color.rgb(91, 33, 182), Color.rgb(67, 26, 140), Color.rgb(196, 170, 255),
+					Color.WHITE, Color.rgb(96, 205, 255), Color.rgb(255, 120, 140)),
+			new Theme("abyss", "Abyss Blue",
+					Color.rgb(6, 22, 38), Color.rgb(2, 6, 14), Color.argb(50, 80, 200, 255),
+					Color.argb(70, 30, 140, 255), Color.argb(50, 0, 255, 200),
+					Color.argb(220, 8, 20, 34), Color.argb(160, 64, 170, 255),
+					Color.rgb(230, 244, 255), Color.rgb(140, 170, 200), Color.rgb(110, 200, 255),
+					Color.rgb(64, 224, 208), Color.rgb(0, 30, 30),
+					Color.rgb(30, 110, 190), Color.rgb(12, 52, 110), Color.rgb(10, 40, 80), Color.rgb(120, 200, 255),
+					Color.WHITE, Color.rgb(110, 220, 255), Color.rgb(255, 130, 130)),
+			new Theme("crimson", "Crimson Night",
+					Color.rgb(34, 6, 10), Color.rgb(8, 2, 3), Color.argb(50, 255, 70, 80),
+					Color.argb(80, 220, 30, 50), Color.argb(50, 255, 140, 60),
+					Color.argb(220, 26, 8, 12), Color.argb(170, 220, 60, 70),
+					Color.rgb(255, 238, 238), Color.rgb(200, 150, 150), Color.rgb(255, 140, 140),
+					Color.rgb(255, 196, 64), Color.rgb(40, 16, 0),
+					Color.rgb(170, 30, 45), Color.rgb(90, 10, 20), Color.rgb(70, 8, 16), Color.rgb(255, 120, 130),
+					Color.WHITE, Color.rgb(120, 200, 255), Color.rgb(255, 150, 120)),
+	};
+
+	private Theme T = THEMES[0];
 
 	/* Matches the enums in porting_android.cpp */
-	private static final int G_PHASE = 0, G_ACTION = 1, G_PROMPT = 2, G_DUEL = 3, G_DECK = 4;
-	private static final int R_PRIMARY = 1, R_SECONDARY = 2, R_PHASE_L = 3, R_PHASE_R = 4;
+	private static final int G_PHASE = 0, G_ACTION = 1, G_PROMPT = 2, G_DUEL = 3, G_DECK = 4, G_MENU = 5;
+	private static final int R_PRIMARY = 1, R_SECONDARY = 2, R_PHASE_L = 3, R_PHASE_R = 4, R_SAVE = 5;
 	private static final int F_ENABLED = 1, F_PRESSED = 2, F_CURRENT = 4, F_INERT = 8, F_TOGGLE = 16;
-
-	private static final int TAB_CARD = 0, TAB_LOG = 1, TAB_CHAT = 2;
 
 	private static final class Control {
 		int index, group, role, flags;
@@ -97,26 +158,55 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}
 	}
 
+	private static final class Item {
+		int index;
+		boolean selected;
+		String name;
+	}
+
+	private static final class DeckInfo {
+		String name = "", banlist = "";
+		boolean dirty;
+		int main, monsters, spells, traps, extra, fusion, synchro, xyz, link, side;
+	}
+
+	private static final class CardEntry {
+		int index, code, controller, location;
+		boolean selected;
+	}
+
+	private static final class CardState {
+		int code, inMain, inExtra, inSide, limit;
+		boolean canAdd;
+	}
+
 	private final Activity activity;
 	private final DisplayManager displayManager;
+	private final SharedPreferences prefs;
 	private final Handler ui = new Handler(Looper.getMainLooper());
 
 	// Mirrored state (UI thread only)
 	private int cardCode = 0;
 	private String cardName = "", cardInfo = "", cardData = "", cardSet = "", cardPasscode = "", cardText = "";
 	private Bitmap cardImage = null;
+	private byte[] cardImageBytes = null;
 	private final ArrayList<String> log = new ArrayList<>();
 	private final ArrayList<String> chat = new ArrayList<>();
-	private int tab = TAB_CARD;
+	private int tab = 0;
 	private String mode = "menu";
 	private int lpSelf = 0, lpOpp = 0, turn = 0;
 	private String nameSelf = "", nameOpp = "";
+	private boolean panelShown = false;
 	private final ArrayList<String> prompts = new ArrayList<>();
 	private final ArrayList<Control> controls = new ArrayList<>();
+	private final ArrayList<Item> decks = new ArrayList<>(), banlists = new ArrayList<>(), cardTypes = new ArrayList<>();
+	private DeckInfo deckInfo = null;
+	private CardState cardState = null;
 	private boolean controller = false;
-	private boolean panelShown = false;
-	private byte[] cardImageBytes = null;
-	private final android.content.SharedPreferences prefs;
+	private String cardListKind = "", cardListTitle = "";
+	private final ArrayList<CardEntry> cardList = new ArrayList<>();
+	private final android.util.LruCache<Integer, Bitmap> thumbs = new android.util.LruCache<>(80);
+	private final java.util.HashSet<Integer> thumbsPending = new java.util.HashSet<>();
 
 	private CompanionPresentation presentation = null;
 	private boolean started = false;
@@ -129,11 +219,25 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		this.activity = activity;
 		this.displayManager = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
 		this.prefs = activity.getSharedPreferences("dual_screen", Context.MODE_PRIVATE);
+		final String themeId = prefs.getString("theme", THEMES[0].id);
+		for (Theme t : THEMES)
+			if (t.id.equals(themeId))
+				T = t;
+	}
+
+	private void setTheme(Theme theme) {
+		if (theme == T)
+			return;
+		T = theme;
+		prefs.edit().putString("theme", theme.id).apply();
+		// Rebuild the screen with the new colours
+		dismiss();
+		updatePresentation();
 	}
 
 	/** Face buttons printed Nintendo style (A right, B bottom), like the Retroid/AYN handhelds. */
 	private boolean nintendoLayout() {
-		final String maker = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL).toLowerCase(java.util.Locale.ROOT);
+		final String maker = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL).toLowerCase(Locale.ROOT);
 		final boolean guess = maker.contains("retroid") || maker.contains("moorechip") || maker.contains("ayn");
 		return prefs.getBoolean("nintendo_layout", guess);
 	}
@@ -248,8 +352,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}
 	}
 
-	// While the companion screen is up, the game moves its phase/chain buttons off the
-	// main screen; when it goes away (screen turned off) they come back.
+	// While the companion screen is up, the game moves its side panel, phase/chain buttons and
+	// card action menu off the main screen; when it goes away (screen turned off) they come back.
 	private static void setNativeActive(boolean active) {
 		try {
 			EpNativeActivity.dualScreenSetActive(active);
@@ -258,12 +362,20 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}
 	}
 
-	private static void click(int index) {
+	private interface NativeCall {
+		void run();
+	}
+
+	private static void callNative(NativeCall call) {
 		try {
-			EpNativeActivity.dualScreenClick(index);
+			call.run();
 		} catch (UnsatisfiedLinkError e) {
 			Log.w(TAG, "Native side not ready: " + e);
 		}
+	}
+
+	private static void click(int index) {
+		callNative(() -> EpNativeActivity.dualScreenClick(index));
 	}
 
 	/* ---------------- updates from native (any thread) ---------------- */
@@ -333,13 +445,28 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		});
 	}
 
+	private static Item item(String[] f) {
+		final var it = new Item();
+		it.index = Integer.parseInt(f[1]);
+		it.selected = f[2].equals("1");
+		it.name = f[3];
+		return it;
+	}
+
 	/**
-	 * What the game is currently showing, one record per line, tab separated:
-	 * mode/status/prompt/ctl records (see sendSnapshot in porting_android.cpp).
+	 * What the game is currently showing, one record per line, tab separated
+	 * (see sendSnapshot in porting_android.cpp).
 	 */
 	void setControls(String snapshot) {
 		final var newControls = new ArrayList<Control>();
 		final var newPrompts = new ArrayList<String>();
+		final var newDecks = new ArrayList<Item>();
+		final var newBanlists = new ArrayList<Item>();
+		final var newTypes = new ArrayList<Item>();
+		final var newCards = new ArrayList<CardEntry>();
+		String listKind = "", listTitle = "";
+		DeckInfo newDeckInfo = null;
+		CardState newCardState = null;
 		String newMode = "menu";
 		boolean newPanel = false;
 		int lp0 = 0, lp1 = 0, t = 0;
@@ -365,6 +492,58 @@ final class DualScreen implements DisplayManager.DisplayListener {
 						if (!f[1].isEmpty())
 							newPrompts.add(f[1]);
 						break;
+					case "deckinfo": {
+						final var d = new DeckInfo();
+						d.name = f[1];
+						d.dirty = f[2].equals("1");
+						d.main = Integer.parseInt(f[3]);
+						d.monsters = Integer.parseInt(f[4]);
+						d.spells = Integer.parseInt(f[5]);
+						d.traps = Integer.parseInt(f[6]);
+						d.extra = Integer.parseInt(f[7]);
+						d.fusion = Integer.parseInt(f[8]);
+						d.synchro = Integer.parseInt(f[9]);
+						d.xyz = Integer.parseInt(f[10]);
+						d.link = Integer.parseInt(f[11]);
+						d.side = Integer.parseInt(f[12]);
+						d.banlist = f[13];
+						newDeckInfo = d;
+						break;
+					}
+					case "cardlist":
+						listKind = f[1];
+						listTitle = f[2];
+						break;
+					case "card": {
+						final var c = new CardEntry();
+						c.index = Integer.parseInt(f[1]);
+						c.code = Integer.parseInt(f[2]);
+						c.selected = f[3].equals("1");
+						c.controller = Integer.parseInt(f[4]);
+						c.location = Integer.parseInt(f[5]);
+						newCards.add(c);
+						break;
+					}
+					case "deckitem":
+						newDecks.add(item(f));
+						break;
+					case "lfitem":
+						newBanlists.add(item(f));
+						break;
+					case "typeitem":
+						newTypes.add(item(f));
+						break;
+					case "cardstate": {
+						final var c = new CardState();
+						c.code = Integer.parseInt(f[1]);
+						c.inMain = Integer.parseInt(f[2]);
+						c.inExtra = Integer.parseInt(f[3]);
+						c.inSide = Integer.parseInt(f[4]);
+						c.limit = Integer.parseInt(f[5]);
+						c.canAdd = f[6].equals("1");
+						newCardState = c;
+						break;
+					}
 					case "ctl": {
 						final var c = new Control();
 						c.index = Integer.parseInt(f[1]);
@@ -385,7 +564,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final String fMode = newMode, fn0 = n0, fn1 = n1;
 		final boolean fPanel = newPanel;
 		final int flp0 = lp0, flp1 = lp1, ft = t;
+		final DeckInfo fDeck = newDeckInfo;
+		final CardState fCard = newCardState;
+		final String fListKind = listKind, fListTitle = listTitle;
 		ui.post(() -> {
+			if (!fMode.equals(mode))
+				tab = 0; // each mode opens on its first tab
 			mode = fMode;
 			panelShown = fPanel;
 			lpSelf = flp0;
@@ -397,8 +581,42 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			prompts.addAll(newPrompts);
 			controls.clear();
 			controls.addAll(newControls);
+			decks.clear();
+			decks.addAll(newDecks);
+			banlists.clear();
+			banlists.addAll(newBanlists);
+			cardTypes.clear();
+			cardTypes.addAll(newTypes);
+			deckInfo = fDeck;
+			cardState = fCard;
+			cardListKind = fListKind;
+			cardListTitle = fListTitle;
+			cardList.clear();
+			cardList.addAll(newCards);
 			if (presentation != null)
 				presentation.bindControls();
+		});
+	}
+
+	/** Thumbnail for the card lists; asks the game for the picture the first time. */
+	private Bitmap thumb(int code) {
+		if (code == 0)
+			return null;
+		final Bitmap b = thumbs.get(code);
+		if (b == null && thumbsPending.add(code))
+			callNative(() -> EpNativeActivity.dualScreenRequestImage(code));
+		return b;
+	}
+
+	void cardImage(int code, byte[] image) {
+		final Bitmap bmp = image != null ? decode(image, 360) : null;
+		ui.post(() -> {
+			if (bmp != null)
+				thumbs.put(code, bmp);
+			else
+				thumbsPending.remove(code); // not downloaded yet: try again next time it's shown
+			if (presentation != null)
+				presentation.refreshThumbs();
 		});
 	}
 
@@ -454,19 +672,20 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 	/* ---------------- drawing helpers ---------------- */
 
-	/** Dark purple gradient with a faint hexagon grid and two soft glows, like the game's backdrop. */
+	/** Dark gradient with a faint hexagon grid and two soft glows, like the game's backdrop. */
 	private static final class HexBackground extends Drawable {
 		private final Paint fill = new Paint(), line = new Paint(Paint.ANTI_ALIAS_FLAG), glow = new Paint(Paint.ANTI_ALIAS_FLAG);
 		private final float hex;
+		private final Theme theme;
+		private Bitmap cache = null;
 
-		HexBackground(float hexSize) {
+		HexBackground(Theme theme, float hexSize) {
+			this.theme = theme;
 			hex = hexSize;
 			line.setStyle(Paint.Style.STROKE);
 			line.setStrokeWidth(Math.max(1f, hexSize / 30f));
-			line.setColor(HEX_LINE);
+			line.setColor(theme.hexLine);
 		}
-
-		private Bitmap cache = null;
 
 		@Override
 		protected void onBoundsChange(Rect bounds) {
@@ -494,12 +713,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}
 
 		private void paint(Canvas canvas, int width, int height) {
-			fill.setShader(new LinearGradient(0, 0, 0, height, BG_TOP, BG_BOTTOM, Shader.TileMode.CLAMP));
+			fill.setShader(new LinearGradient(0, 0, 0, height, theme.bgTop, theme.bgBottom, Shader.TileMode.CLAMP));
 			canvas.drawRect(0, 0, width, height, fill);
 			final float r = Math.max(width, height) * 0.6f;
-			glow.setShader(new RadialGradient(width * 0.95f, height * 0.05f, r, GLOW_COOL, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+			glow.setShader(new RadialGradient(width * 0.95f, height * 0.05f, r, theme.glowA, Color.TRANSPARENT, Shader.TileMode.CLAMP));
 			canvas.drawRect(0, 0, width, height, glow);
-			glow.setShader(new RadialGradient(width * 0.05f, height * 1.0f, r * 0.8f, GLOW_WARM, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+			glow.setShader(new RadialGradient(width * 0.05f, height * 1.0f, r * 0.8f, theme.glowB, Color.TRANSPARENT, Shader.TileMode.CLAMP));
 			canvas.drawRect(0, 0, width, height, glow);
 			final float w = (float) Math.sqrt(3) * hex, h = 1.5f * hex;
 			final Path p = new Path();
@@ -535,71 +754,113 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}
 	}
 
+	/** Lays children out left to right, wrapping onto new lines; centres each line. */
+	private static final class FlowLayout extends ViewGroup {
+		private final int gap;
+
+		FlowLayout(Context context, int gap) {
+			super(context);
+			this.gap = gap;
+		}
+
+		@Override
+		protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+			final int maxWidth = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
+			int x = 0, y = 0, lineHeight = 0;
+			for (int i = 0; i < getChildCount(); i++) {
+				final View child = getChildAt(i);
+				if (child.getVisibility() == GONE)
+					continue;
+				child.measure(MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST),
+						MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+				if (x > 0 && x + child.getMeasuredWidth() > maxWidth) {
+					x = 0;
+					y += lineHeight + gap;
+					lineHeight = 0;
+				}
+				x += child.getMeasuredWidth() + gap;
+				lineHeight = Math.max(lineHeight, child.getMeasuredHeight());
+			}
+			setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), y + lineHeight + getPaddingTop() + getPaddingBottom());
+		}
+
+		@Override
+		protected void onLayout(boolean changed, int l, int t, int r, int b) {
+			final int maxWidth = r - l - getPaddingLeft() - getPaddingRight();
+			int i = 0, y = getPaddingTop();
+			while (i < getChildCount()) {
+				int lineWidth = 0, lineHeight = 0, end = i;
+				while (end < getChildCount()) {
+					final View c = getChildAt(end);
+					if (c.getVisibility() == GONE) {
+						end++;
+						continue;
+					}
+					final int w = c.getMeasuredWidth();
+					if (lineWidth > 0 && lineWidth + gap + w > maxWidth)
+						break;
+					lineWidth += (lineWidth > 0 ? gap : 0) + w;
+					lineHeight = Math.max(lineHeight, c.getMeasuredHeight());
+					end++;
+				}
+				int x = getPaddingLeft() + (maxWidth - lineWidth) / 2;
+				for (int k = i; k < end; k++) {
+					final View c = getChildAt(k);
+					if (c.getVisibility() == GONE)
+						continue;
+					final int cy = y + (lineHeight - c.getMeasuredHeight()) / 2;
+					c.layout(x, cy, x + c.getMeasuredWidth(), cy + c.getMeasuredHeight());
+					x += c.getMeasuredWidth() + gap;
+				}
+				y += lineHeight + gap;
+				i = end;
+			}
+		}
+	}
+
 	/* ---------------- the actual secondary-screen UI ---------------- */
 
 	private final class CompanionPresentation extends Presentation {
+		// card
 		private ImageView image;
 		private TextView name, details, text, placeholder;
 		private ScrollView textScroll;
-		private ListView list;
-		private ArrayAdapter<String> adapter;
 		private View cardView;
-		private LinearLayout status, actionsPanel, promptPanel, deckPanel, legend;
-		private FlowLayout actionsFlow, promptFlow, deckFlow, duelFlow;
-		private TextView promptText, statusSelf, statusOpp, statusTurn, actionsTitle;
-		private LinearLayout phaseRow;
+		// lists
+		private ListView list, picker;
+		private LineAdapter lineAdapter;
+		private ItemAdapter itemAdapter;
+		// menu
+		private ScrollView homeView, themesView;
+		private FlowLayout homeFlow;
+		private LinearLayout themesList;
+		// duel
+		private LinearLayout status, actionsPanel, promptPanel, phaseRow;
+		private FlowLayout actionsFlow, duelFlow, pilesFlow, promptFlow;
+		private TextView promptText, statusSelf, statusOpp, statusTurn, actionsTitle, pilesTitle;
+		// deck editor
+		private LinearLayout deckHeader, deckPanel, confirmRow;
+		private TextView deckName, deckStats, deckDirty, cardCount, confirmText;
+		private FlowLayout cardFlow, filterFlow, deckFlow;
+		// chrome
+		private LinearLayout legend;
 		private final TextView[] tabs = new TextView[3];
-		private String lastControlsKey = null;
 		private TextView flashView;
 		private FrameLayout viewer;
 		private ImageView viewerImage;
-		private Bitmap viewerBitmap;
-
-		void openViewer() {
-			final byte[] data = cardImageBytes;
-			if (data == null)
-				return;
-			final Bitmap full = decode(data, 4096); // the downloaded file at its own resolution
-			if (full == null)
-				return;
-			viewerBitmap = full;
-			viewerImage.setImageBitmap(full);
-			viewer.setVisibility(View.VISIBLE);
-			viewer.setAlpha(0f);
-			viewerImage.setScaleX(0.9f);
-			viewerImage.setScaleY(0.9f);
-			viewer.animate().alpha(1f).setDuration(150).start();
-			viewerImage.animate().scaleX(1f).scaleY(1f).setDuration(180).start();
-		}
-
-		void closeViewer() {
-			viewer.animate().alpha(0f).setDuration(120).withEndAction(() -> {
-				viewer.setVisibility(View.GONE);
-				viewerImage.setImageBitmap(null);
-				viewerBitmap = null;
-			}).start();
-		}
-
-		/** Briefly shows which controller button the game received. */
-		void flash(String which) {
-			if (flashView == null)
-				return;
-			final var g = glyph(which);
-			flashView.setText(which);
-			flashView.setTextSize(TypedValue.COMPLEX_UNIT_SP, which.length() > 1 ? 16 : 40);
-			flashView.setBackground(g.getBackground());
-			flashView.animate().cancel();
-			flashView.setVisibility(View.VISIBLE);
-			flashView.setAlpha(0.95f);
-			flashView.setScaleX(1f);
-			flashView.setScaleY(1f);
-			flashView.animate().alpha(0f).scaleX(1.4f).scaleY(1.4f).setStartDelay(150).setDuration(350)
-					.withEndAction(() -> flashView.setVisibility(View.GONE)).start();
-		}
+		private String lastKey = null;
+		private int pendingDeck = -1; // deck the user tapped while having unsaved changes
+		// card lists (searches, materials, Extra Deck, piles)
+		private LinearLayout cardsPanel;
+		private TextView cardsTitle, cardsDetail;
+		private FlowLayout cardsFlow;
+		private boolean cardsDetailOn = false;
 
 		CompanionPresentation(Context outer, Display display) {
 			super(outer, display);
 		}
+
+		/* ---- small view factories ---- */
 
 		private int dp(float v) {
 			return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
@@ -612,27 +873,39 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			return tv;
 		}
 
-		private void spaced(TextView tv, float em) {
+		private TextView heading(String s) {
+			final var t = label(12, T.subtle);
+			t.setTypeface(Typeface.DEFAULT_BOLD);
 			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
-				tv.setLetterSpacing(em);
+				t.setLetterSpacing(0.14f);
+			t.setText(s.toUpperCase(Locale.ROOT));
+			return t;
 		}
 
 		private GradientDrawable panelBg() {
 			final var d = new GradientDrawable();
-			d.setColor(PANEL);
+			d.setColor(T.panel);
 			d.setCornerRadius(dp(14));
-			d.setStroke(dp(1), PANEL_BORDER);
+			d.setStroke(dp(1), T.border);
 			return d;
 		}
 
-		private Drawable buttonBg(boolean highlight, boolean toggledOn) {
-			final var normal = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{BTN_TOP, BTN_BOTTOM});
+		private LinearLayout panel() {
+			final var p = new LinearLayout(getContext());
+			p.setOrientation(LinearLayout.VERTICAL);
+			p.setBackground(panelBg());
+			p.setPadding(dp(10), dp(8), dp(10), dp(10));
+			return p;
+		}
+
+		private Drawable buttonBg(boolean highlight) {
+			final var normal = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{T.btnTop, T.btnBottom});
 			normal.setCornerRadius(dp(12));
-			normal.setStroke(dp(highlight || toggledOn ? 2 : 1), highlight || toggledOn ? GOLD : BTN_EDGE);
+			normal.setStroke(dp(highlight ? 2 : 1), highlight ? T.highlight : T.btnEdge);
 			final var pressed = new GradientDrawable();
-			pressed.setColor(BTN_PRESSED);
+			pressed.setColor(T.btnPressed);
 			pressed.setCornerRadius(dp(12));
-			pressed.setStroke(dp(2), GOLD);
+			pressed.setStroke(dp(2), T.highlight);
 			final var states = new StateListDrawable();
 			states.addState(new int[]{android.R.attr.state_pressed}, pressed);
 			states.addState(new int[]{}, normal);
@@ -673,44 +946,47 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			return g;
 		}
 
-		/** A game-style purple button that presses the matching button in the game. */
-		private View button(Control c, float sp, boolean compact) {
+		/** A game-style button; {@code onTap} runs when pressed. */
+		private View button(String text, float sp, boolean compact, boolean highlight, boolean enabled, String hint, Runnable onTap) {
 			final var row = new LinearLayout(getContext());
 			row.setOrientation(LinearLayout.HORIZONTAL);
 			row.setGravity(Gravity.CENTER);
-			final boolean highlight = c.role == R_PRIMARY;
-			row.setBackground(buttonBg(highlight, c.has(F_TOGGLE) && c.has(F_PRESSED)));
+			row.setBackground(buttonBg(highlight));
 			row.setPadding(dp(compact ? 12 : 18), dp(compact ? 8 : 12), dp(compact ? 12 : 18), dp(compact ? 8 : 12));
-			row.setMinimumWidth(dp(compact ? 64 : 96));
-			String hint = null;
-			if (controller) {
-				switch (c.role) {
-					case R_PRIMARY: hint = "Y"; break;
-					case R_SECONDARY: hint = "X"; break;
-					case R_PHASE_L: hint = "L"; break;
-					case R_PHASE_R: hint = "R"; break;
-					default: break;
-				}
-			}
-			if (hint != null) {
+			row.setMinimumWidth(dp(compact ? 56 : 96));
+			if (hint != null && controller) {
 				final var g = glyph(hint);
-				final var lp = (LinearLayout.LayoutParams) g.getLayoutParams();
-				lp.rightMargin = dp(8);
+				((LinearLayout.LayoutParams) g.getLayoutParams()).rightMargin = dp(8);
 				row.addView(g);
 			}
-			final var t = label(sp, TEXT);
+			final var t = label(sp, T.btnText);
 			t.setTypeface(Typeface.DEFAULT_BOLD);
-			t.setText(c.label);
+			t.setText(text);
 			t.setShadowLayer(dp(2), 0, dp(1), Color.argb(160, 0, 0, 0));
 			row.addView(t);
-			final boolean enabled = c.has(F_ENABLED);
 			row.setAlpha(enabled ? 1f : 0.4f);
 			row.setEnabled(enabled);
 			row.setClickable(enabled);
-			if (enabled)
-				row.setOnClickListener(v -> click(c.index));
+			if (enabled && onTap != null)
+				row.setOnClickListener(v -> onTap.run());
 			return row;
 		}
+
+		/** A button that presses the matching button in the game. */
+		private View button(Control c, float sp, boolean compact) {
+			String hint = null;
+			switch (c.role) {
+				case R_PRIMARY: hint = "Y"; break;
+				case R_SECONDARY: hint = "X"; break;
+				case R_PHASE_L: hint = "L"; break;
+				case R_PHASE_R: hint = "R"; break;
+				default: break;
+			}
+			final boolean highlight = c.role == R_PRIMARY || (c.has(F_TOGGLE) && c.has(F_PRESSED));
+			return button(c.label, sp, compact, highlight, c.has(F_ENABLED), hint, () -> click(c.index));
+		}
+
+		/* ---- layout ---- */
 
 		@Override
 		protected void onCreate(Bundle savedInstanceState) {
@@ -722,24 +998,39 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			final int pad = dp(10);
 			final var root = new LinearLayout(getContext());
 			root.setOrientation(LinearLayout.VERTICAL);
-			root.setBackground(new HexBackground(dp(34)));
+			root.setBackground(new HexBackground(T, dp(34)));
 			root.setPadding(pad, pad, pad, pad);
 
-			/* --- duel status: LP, turn, phase --- */
-			status = new LinearLayout(getContext());
-			status.setOrientation(LinearLayout.VERTICAL);
-			status.setBackground(panelBg());
+			buildStatus(root);
+			buildDeckHeader(root);
+			buildContent(root);
+			buildActions(root);
+			buildPrompt(root);
+			buildDeckPanel(root);
+			buildBottomBar(root);
+
+			final var frame = new FrameLayout(getContext());
+			frame.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			buildOverlays(frame);
+			setContentView(frame);
+
+			bindCard(true);
+			bindControls();
+			bindTabs();
+		}
+
+		private void buildStatus(LinearLayout root) {
+			status = panel();
 			status.setPadding(dp(14), dp(8), dp(14), dp(8));
 			final var lpRow = new LinearLayout(getContext());
 			lpRow.setOrientation(LinearLayout.HORIZONTAL);
 			lpRow.setGravity(Gravity.CENTER_VERTICAL);
-			statusSelf = label(15, TEXT);
-			statusOpp = label(15, TEXT);
+			statusSelf = label(15, T.text);
+			statusOpp = label(15, T.text);
 			statusOpp.setGravity(Gravity.END);
-			statusTurn = label(13, GOLD);
+			statusTurn = label(13, T.highlight);
 			statusTurn.setTypeface(Typeface.DEFAULT_BOLD);
 			statusTurn.setGravity(Gravity.CENTER);
-			spaced(statusTurn, 0.15f);
 			lpRow.addView(statusSelf, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 			lpRow.addView(statusTurn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 			lpRow.addView(statusOpp, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -749,34 +1040,75 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			phaseRow.setGravity(Gravity.CENTER);
 			status.addView(phaseRow, matchWrap(dp(6)));
 			root.addView(status, matchWrap(0));
+		}
 
-			/* --- main content: card / log / chat --- */
+		private void buildDeckHeader(LinearLayout root) {
+			deckHeader = panel();
+			deckHeader.setPadding(dp(14), dp(8), dp(14), dp(8));
+			final var top = new LinearLayout(getContext());
+			top.setOrientation(LinearLayout.HORIZONTAL);
+			top.setGravity(Gravity.CENTER_VERTICAL);
+			deckName = label(18, T.text);
+			deckName.setTypeface(Typeface.DEFAULT_BOLD);
+			deckName.setSingleLine(true);
+			deckName.setEllipsize(TextUtils.TruncateAt.END);
+			top.addView(deckName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			deckDirty = label(12, T.onHighlight);
+			deckDirty.setTypeface(Typeface.DEFAULT_BOLD);
+			deckDirty.setText("\u25CF UNSAVED");
+			deckDirty.setPadding(dp(8), dp(3), dp(8), dp(3));
+			final var badge = new GradientDrawable();
+			badge.setColor(T.highlight);
+			badge.setCornerRadius(dp(10));
+			deckDirty.setBackground(badge);
+			top.addView(deckDirty);
+			deckHeader.addView(top);
+			deckStats = label(13, T.subtle);
+			deckStats.setPadding(0, dp(3), 0, 0);
+			deckHeader.addView(deckStats);
+			confirmRow = new LinearLayout(getContext());
+			confirmRow.setOrientation(LinearLayout.VERTICAL);
+			confirmText = label(14, T.highlight);
+			confirmText.setTypeface(Typeface.DEFAULT_BOLD);
+			confirmRow.addView(confirmText, matchWrap(dp(6)));
+			deckHeader.addView(confirmRow);
+			root.addView(deckHeader, matchWrap(0));
+		}
+
+		private void buildContent(LinearLayout root) {
+			final int pad = dp(10);
 			final var content = new FrameLayout(getContext());
 			content.setBackground(panelBg());
 			content.setPadding(pad, pad, pad, pad);
+			final var fill = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
 
+			/* card */
 			final var card = new LinearLayout(getContext());
 			card.setOrientation(LinearLayout.HORIZONTAL);
 			final var imageFrame = new FrameLayout(getContext());
 			image = new ImageView(getContext());
 			image.setScaleType(ImageView.ScaleType.FIT_CENTER);
 			image.setAdjustViewBounds(true);
+			// Long press the art for the full resolution picture
+			image.setOnLongClickListener(v -> {
+				openViewer();
+				return true;
+			});
 			imageFrame.addView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-			placeholder = label(15, SUBTLE);
+			placeholder = label(15, T.subtle);
 			placeholder.setGravity(Gravity.CENTER);
 			placeholder.setText("Tap or hover a card");
 			imageFrame.addView(placeholder, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 			card.addView(imageFrame, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f));
-
 			final var info = new LinearLayout(getContext());
 			info.setOrientation(LinearLayout.VERTICAL);
 			info.setPadding(dp(14), 0, 0, 0);
-			name = label(21, TEXT);
+			name = label(21, T.text);
 			name.setTypeface(Typeface.DEFAULT_BOLD);
 			name.setShadowLayer(dp(3), 0, dp(1), Color.argb(200, 0, 0, 0));
-			details = label(13, ACCENT);
+			details = label(13, T.accent);
 			details.setPadding(0, dp(4), 0, dp(8));
-			text = label(15, TEXT);
+			text = label(15, T.text);
 			text.setLineSpacing(dp(2), 1f);
 			textScroll = new ScrollView(getContext());
 			textScroll.addView(text);
@@ -785,74 +1117,186 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			info.addView(textScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 			card.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.58f));
 			cardView = card;
-			content.addView(card, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			content.addView(card, fill);
 
+			/* log / chat */
 			list = new ListView(getContext());
 			list.setDivider(null);
 			list.setStackFromBottom(true);
 			list.setTranscriptMode(ListView.TRANSCRIPT_MODE_NORMAL);
-			adapter = new ArrayAdapter<>(getContext(), android.R.layout.simple_list_item_1, new ArrayList<>()) {
-				@Override
-				public View getView(int position, View convertView, ViewGroup parent) {
-					final var v = (TextView) super.getView(position, convertView, parent);
-					v.setTextColor(TEXT);
-					v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-					v.setMinHeight(0);
-					v.setPadding(dp(4), dp(3), dp(4), dp(3));
-					return v;
-				}
-			};
-			list.setAdapter(adapter);
-			content.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			lineAdapter = new LineAdapter();
+			list.setAdapter(lineAdapter);
+			content.addView(list, new FrameLayout.LayoutParams(fill));
+
+			/* deck / banlist picker */
+			picker = new ListView(getContext());
+			picker.setDivider(null);
+			itemAdapter = new ItemAdapter();
+			picker.setAdapter(itemAdapter);
+			picker.setOnItemClickListener((parent, view, position, id) -> onPick(itemAdapter.getItem(position)));
+			content.addView(picker, new FrameLayout.LayoutParams(fill));
+
+			/* card lists: searches, summoning from the Extra Deck, materials, piles */
+			cardsPanel = new LinearLayout(getContext());
+			cardsPanel.setOrientation(LinearLayout.VERTICAL);
+			cardsTitle = label(16, T.highlight);
+			cardsTitle.setTypeface(Typeface.DEFAULT_BOLD);
+			cardsPanel.addView(cardsTitle);
+			final var cardsHint = label(12, T.subtle);
+			cardsHint.setText("Tap to choose • hold to read the card");
+			cardsPanel.addView(cardsHint);
+			final var cardsScroll = new ScrollView(getContext());
+			cardsFlow = new FlowLayout(getContext(), dp(8));
+			cardsFlow.setPadding(0, dp(8), 0, dp(8));
+			cardsScroll.addView(cardsFlow);
+			cardsPanel.addView(cardsScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+			cardsDetail = label(13, T.text);
+			cardsDetail.setMaxLines(5);
+			cardsDetail.setEllipsize(TextUtils.TruncateAt.END);
+			cardsDetail.setVisibility(View.GONE);
+			cardsPanel.addView(cardsDetail, matchWrap(dp(4)));
+			content.addView(cardsPanel, new FrameLayout.LayoutParams(fill));
+
+			/* main menu home */
+			homeView = new ScrollView(getContext());
+			final var home = new LinearLayout(getContext());
+			home.setOrientation(LinearLayout.VERTICAL);
+			home.setGravity(Gravity.CENTER_HORIZONTAL);
+			home.setPadding(0, dp(8), 0, dp(8));
+			final var title = label(30, T.highlight);
+			title.setTypeface(Typeface.DEFAULT_BOLD);
+			title.setText("EDOPro Duo");
+			title.setGravity(Gravity.CENTER);
+			title.setShadowLayer(dp(6), 0, 0, T.glowA);
+			home.addView(title);
+			final var subtitle = label(13, T.subtle);
+			subtitle.setText("Pick where to go");
+			subtitle.setGravity(Gravity.CENTER);
+			home.addView(subtitle, matchWrap(dp(2)));
+			homeFlow = new FlowLayout(getContext(), dp(10));
+			home.addView(homeFlow, matchWrap(dp(16)));
+			final var tips = label(13, T.subtle);
+			tips.setGravity(Gravity.CENTER);
+			tips.setLineSpacing(dp(3), 1f);
+			tips.setText("Long-press card art on this screen to see it full size.\n"
+					+ "Older decks vs. the AI: set the banlist to N/A so card pools match.\n"
+					+ "The deck editor has no undo for unsaved edits \u2014 watch for the UNSAVED badge.");
+			home.addView(tips, matchWrap(dp(18)));
+			homeView.addView(home);
+			content.addView(homeView, new FrameLayout.LayoutParams(fill));
+
+			/* theme picker */
+			themesView = new ScrollView(getContext());
+			themesList = new LinearLayout(getContext());
+			themesList.setOrientation(LinearLayout.VERTICAL);
+			themesView.addView(themesList);
+			content.addView(themesView, new FrameLayout.LayoutParams(fill));
+			buildThemes();
+
 			final var contentLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
 			contentLp.topMargin = pad;
 			root.addView(content, contentLp);
+		}
 
-			/* --- card actions (Summon, Set, Activate...) + chain options --- */
-			actionsPanel = new LinearLayout(getContext());
-			actionsPanel.setOrientation(LinearLayout.VERTICAL);
-			actionsPanel.setBackground(panelBg());
-			actionsPanel.setPadding(pad, dp(8), pad, pad);
-			actionsTitle = label(12, SUBTLE);
-			spaced(actionsTitle, 0.12f);
-			actionsTitle.setText("ACTIONS");
+		private void buildThemes() {
+			themesList.removeAllViews();
+			themesList.addView(heading("Second screen theme"));
+			for (Theme theme : THEMES) {
+				final var row = new LinearLayout(getContext());
+				row.setOrientation(LinearLayout.HORIZONTAL);
+				row.setGravity(Gravity.CENTER_VERTICAL);
+				row.setPadding(dp(10), dp(10), dp(10), dp(10));
+				final var bg = new GradientDrawable();
+				bg.setCornerRadius(dp(12));
+				bg.setColor(theme.panel);
+				bg.setStroke(dp(theme == T ? 2 : 1), theme == T ? theme.highlight : theme.border);
+				row.setBackground(bg);
+				final var swatch = new View(getContext());
+				swatch.setBackground(new HexBackground(theme, dp(9)));
+				row.addView(swatch, new LinearLayout.LayoutParams(dp(96), dp(54)));
+				final var col = new LinearLayout(getContext());
+				col.setOrientation(LinearLayout.VERTICAL);
+				col.setPadding(dp(14), 0, 0, 0);
+				final var n = label(17, theme.text);
+				n.setTypeface(Typeface.DEFAULT_BOLD);
+				n.setText(theme.name);
+				col.addView(n);
+				final var dots = new LinearLayout(getContext());
+				dots.setOrientation(LinearLayout.HORIZONTAL);
+				for (int c : new int[]{theme.btnTop, theme.accent, theme.highlight, theme.border}) {
+					final var d = new View(getContext());
+					final var dd = new GradientDrawable();
+					dd.setShape(GradientDrawable.OVAL);
+					dd.setColor(c);
+					d.setBackground(dd);
+					final var lp = new LinearLayout.LayoutParams(dp(14), dp(14));
+					lp.rightMargin = dp(6);
+					lp.topMargin = dp(6);
+					dots.addView(d, lp);
+				}
+				col.addView(dots);
+				row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+				if (theme == T) {
+					final var check = label(20, theme.highlight);
+					check.setText("\u2713");
+					row.addView(check);
+				}
+				row.setOnClickListener(v -> setTheme(theme));
+				themesList.addView(row, matchWrap(dp(8)));
+			}
+		}
+
+		private void buildActions(LinearLayout root) {
+			actionsPanel = panel();
+			actionsTitle = heading("Actions");
 			actionsPanel.addView(actionsTitle);
 			actionsFlow = new FlowLayout(getContext(), dp(8));
 			actionsPanel.addView(actionsFlow, matchWrap(dp(6)));
 			duelFlow = new FlowLayout(getContext(), dp(6));
 			actionsPanel.addView(duelFlow, matchWrap(dp(8)));
-			root.addView(actionsPanel, matchWrap(pad));
+			pilesTitle = heading("View");
+			actionsPanel.addView(pilesTitle, matchWrap(dp(8)));
+			pilesFlow = new FlowLayout(getContext(), dp(6));
+			actionsPanel.addView(pilesFlow, matchWrap(dp(4)));
+			root.addView(actionsPanel, matchWrap(dp(10)));
+		}
 
-			/* --- whatever the game is asking --- */
-			promptPanel = new LinearLayout(getContext());
-			promptPanel.setOrientation(LinearLayout.VERTICAL);
+		private void buildPrompt(LinearLayout root) {
+			promptPanel = panel();
 			final var promptBg = panelBg();
-			promptBg.setStroke(dp(2), GOLD);
+			promptBg.setStroke(dp(2), T.highlight);
 			promptPanel.setBackground(promptBg);
 			promptPanel.setPadding(dp(14), dp(10), dp(14), dp(12));
-			promptText = label(16, TEXT);
+			promptText = label(16, T.text);
 			promptText.setTypeface(Typeface.DEFAULT_BOLD);
 			promptText.setMaxLines(4);
 			promptText.setEllipsize(TextUtils.TruncateAt.END);
 			promptPanel.addView(promptText);
 			promptFlow = new FlowLayout(getContext(), dp(8));
 			promptPanel.addView(promptFlow, matchWrap(dp(10)));
-			root.addView(promptPanel, matchWrap(pad));
+			root.addView(promptPanel, matchWrap(dp(10)));
+		}
 
-			/* --- deck editor tools --- */
-			deckPanel = new LinearLayout(getContext());
-			deckPanel.setOrientation(LinearLayout.VERTICAL);
-			deckPanel.setBackground(panelBg());
-			deckPanel.setPadding(pad, dp(8), pad, pad);
-			final var deckTitle = label(12, SUBTLE);
-			spaced(deckTitle, 0.12f);
-			deckTitle.setText("DECK");
-			deckPanel.addView(deckTitle);
-			deckFlow = new FlowLayout(getContext(), dp(8));
+		private void buildDeckPanel(LinearLayout root) {
+			deckPanel = panel();
+			final var cardRow = new LinearLayout(getContext());
+			cardRow.setOrientation(LinearLayout.HORIZONTAL);
+			cardRow.setGravity(Gravity.CENTER_VERTICAL);
+			cardCount = label(14, T.text);
+			cardRow.addView(cardCount, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			cardFlow = new FlowLayout(getContext(), dp(6));
+			cardRow.addView(cardFlow, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f));
+			deckPanel.addView(cardRow);
+			deckPanel.addView(heading("Find cards"), matchWrap(dp(10)));
+			filterFlow = new FlowLayout(getContext(), dp(6));
+			deckPanel.addView(filterFlow, matchWrap(dp(6)));
+			deckPanel.addView(heading("Deck"), matchWrap(dp(10)));
+			deckFlow = new FlowLayout(getContext(), dp(6));
 			deckPanel.addView(deckFlow, matchWrap(dp(6)));
-			root.addView(deckPanel, matchWrap(pad));
+			root.addView(deckPanel, matchWrap(dp(10)));
+		}
 
-			/* --- tabs + controller legend --- */
+		private void buildBottomBar(LinearLayout root) {
 			final var bottom = new LinearLayout(getContext());
 			bottom.setOrientation(LinearLayout.HORIZONTAL);
 			bottom.setGravity(Gravity.CENTER_VERTICAL);
@@ -860,12 +1304,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			segment.setOrientation(LinearLayout.HORIZONTAL);
 			segment.setBackground(panelBg());
 			segment.setPadding(dp(4), dp(4), dp(4), dp(4));
-			final String[] names = {"Card", "Duel log", "Chat"};
 			for (int i = 0; i < 3; i++) {
 				final int which = i;
-				final var t = label(14, SUBTLE);
+				final var t = label(14, T.subtle);
 				t.setTypeface(Typeface.DEFAULT_BOLD);
-				t.setText(names[i]);
 				t.setGravity(Gravity.CENTER);
 				t.setPadding(dp(16), dp(8), dp(16), dp(8));
 				t.setOnClickListener(v -> {
@@ -880,39 +1322,72 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			legend.setOrientation(LinearLayout.HORIZONTAL);
 			legend.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
 			bottom.addView(legend, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-			root.addView(bottom, matchWrap(pad));
+			root.addView(bottom, matchWrap(dp(10)));
+		}
 
-			final var frame = new FrameLayout(getContext());
-			frame.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+		private void buildOverlays(FrameLayout frame) {
+			final int pad = dp(10);
 			flashView = label(40, Color.WHITE);
 			flashView.setTypeface(Typeface.DEFAULT_BOLD);
 			flashView.setGravity(Gravity.CENTER);
 			flashView.setVisibility(View.GONE);
-			final var flashLp = new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER);
-			frame.addView(flashView, flashLp);
+			frame.addView(flashView, new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
 			viewer = new FrameLayout(getContext());
-			viewer.setBackgroundColor(Color.argb(235, 5, 3, 14));
+			viewer.setBackgroundColor(Color.argb(235, 3, 3, 6));
 			viewer.setVisibility(View.GONE);
+			viewer.setPadding(pad, pad, pad, pad);
 			viewerImage = new ImageView(getContext());
 			viewerImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
 			viewer.addView(viewerImage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-			final var hint = label(13, SUBTLE);
+			final var hint = label(13, T.subtle);
 			hint.setText("Tap to close");
 			viewer.addView(hint, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-			viewer.setPadding(pad, pad, pad, pad);
 			viewer.setOnClickListener(v -> closeViewer());
 			frame.addView(viewer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-			// Long press the art for the full resolution picture
-			image.setOnLongClickListener(v -> {
-				openViewer();
-				return true;
-			});
-			setContentView(frame);
-			bindCard(true);
-			bindLists();
-			bindTabs();
-			bindControls();
 		}
+
+		/* ---- overlays ---- */
+
+		void openViewer() {
+			final byte[] data = cardImageBytes;
+			if (data == null)
+				return;
+			final Bitmap full = decode(data, 4096); // the downloaded file at its own resolution
+			if (full == null)
+				return;
+			viewerImage.setImageBitmap(full);
+			viewer.setVisibility(View.VISIBLE);
+			viewer.setAlpha(0f);
+			viewerImage.setScaleX(0.9f);
+			viewerImage.setScaleY(0.9f);
+			viewer.animate().alpha(1f).setDuration(150).start();
+			viewerImage.animate().scaleX(1f).scaleY(1f).setDuration(180).start();
+		}
+
+		void closeViewer() {
+			viewer.animate().alpha(0f).setDuration(120).withEndAction(() -> {
+				viewer.setVisibility(View.GONE);
+				viewerImage.setImageBitmap(null);
+			}).start();
+		}
+
+		/** Briefly shows which controller button the game received. */
+		void flash(String which) {
+			if (flashView == null)
+				return;
+			flashView.setText(which);
+			flashView.setTextSize(TypedValue.COMPLEX_UNIT_SP, which.length() > 1 ? 16 : 40);
+			flashView.setBackground(glyph(which).getBackground());
+			flashView.animate().cancel();
+			flashView.setVisibility(View.VISIBLE);
+			flashView.setAlpha(0.95f);
+			flashView.setScaleX(1f);
+			flashView.setScaleY(1f);
+			flashView.animate().alpha(0f).scaleX(1.4f).scaleY(1.4f).setStartDelay(150).setDuration(350)
+					.withEndAction(() -> flashView.setVisibility(View.GONE)).start();
+		}
+
+		/* ---- binding ---- */
 
 		void bindCard(boolean changed) {
 			if (image == null)
@@ -937,34 +1412,158 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			text.setText(cardText);
 			if (changed)
 				textScroll.scrollTo(0, 0);
+			if (cardsDetail != null) {
+				cardsDetail.setText(cardsDetailOn && !cardName.isEmpty() ? cardName + " — " + cardText : "");
+				cardsDetail.setVisibility(cardsDetailOn && !cardName.isEmpty() ? View.VISIBLE : View.GONE);
+			}
+		}
+
+		private String locationName(CardEntry c) {
+			final String where;
+			switch (c.location & 0xff) {
+				case 0x01: where = "Deck"; break;
+				case 0x02: where = "Hand"; break;
+				case 0x04: where = "Monster"; break;
+				case 0x08: where = "Spell/Trap"; break;
+				case 0x10: where = "GY"; break;
+				case 0x20: where = "Banished"; break;
+				case 0x40: where = "Extra"; break;
+				case 0x80: where = "Material"; break;
+				default: where = ""; break;
+			}
+			return c.controller == 1 ? "Opp " + where : where;
+		}
+
+		void refreshThumbs() {
+			if (cardsFlow == null)
+				return;
+			for (int i = 0; i < cardsFlow.getChildCount(); i++) {
+				final View v = cardsFlow.getChildAt(i);
+				if (v.getTag() instanceof CardEntry) {
+					final CardEntry c = (CardEntry) v.getTag();
+					final ImageView iv = v.findViewWithTag("img");
+					if (iv != null && iv.getDrawable() == null) {
+						final Bitmap b = thumbs.get(c.code);
+						if (b != null)
+							iv.setImageBitmap(b);
+					}
+				}
+			}
+		}
+
+		/** Card choices as a grid of pictures, e.g. Synchro/Xyz/Fusion/Link targets, searches, materials. */
+		private void bindCards() {
+			cardsFlow.removeAllViews();
+			if (cardList.isEmpty()) {
+				cardsDetailOn = false;
+				return;
+			}
+			int selected = 0;
+			for (CardEntry c : cardList)
+				if (c.selected)
+					selected++;
+			final boolean picking = cardListKind.equals("select");
+			cardsTitle.setText(cardListTitle.isEmpty() ? (picking ? "Choose a card" : "Cards") : cardListTitle
+					+ (selected > 0 ? "  •  " + selected + " selected" : ""));
+			final int w = dp(88), h = dp(128);
+			for (CardEntry c : cardList) {
+				final var tile = new LinearLayout(getContext());
+				tile.setOrientation(LinearLayout.VERTICAL);
+				tile.setGravity(Gravity.CENTER_HORIZONTAL);
+				tile.setTag(c);
+				final var frame = new FrameLayout(getContext());
+				final var bg = new GradientDrawable();
+				bg.setCornerRadius(dp(6));
+				bg.setColor(c.code == 0 ? T.btnBottom : Color.argb(80, 0, 0, 0));
+				bg.setStroke(dp(c.selected ? 3 : 1), c.selected ? T.highlight : T.border);
+				frame.setBackground(bg);
+				frame.setPadding(dp(3), dp(3), dp(3), dp(3));
+				final var iv = new ImageView(getContext());
+				iv.setTag("img");
+				iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+				final Bitmap b = thumb(c.code);
+				if (b != null)
+					iv.setImageBitmap(b);
+				frame.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+				if (c.selected) {
+					final var tick = label(14, T.onHighlight);
+					tick.setTypeface(Typeface.DEFAULT_BOLD);
+					tick.setText("✓");
+					tick.setGravity(Gravity.CENTER);
+					final var tb = new GradientDrawable();
+					tb.setShape(GradientDrawable.OVAL);
+					tb.setColor(T.highlight);
+					tick.setBackground(tb);
+					frame.addView(tick, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END));
+				}
+				tile.addView(frame, new LinearLayout.LayoutParams(w, h));
+				final var cap = label(11, T.subtle);
+				cap.setText(locationName(c));
+				cap.setGravity(Gravity.CENTER);
+				tile.addView(cap, new LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT));
+				tile.setOnClickListener(v -> {
+					cardsDetailOn = true;
+					callNative(() -> EpNativeActivity.dualScreenPickCard(c.index, !picking));
+				});
+				tile.setOnLongClickListener(v -> {
+					cardsDetailOn = true;
+					callNative(() -> EpNativeActivity.dualScreenPickCard(c.index, true));
+					return true;
+				});
+				cardsFlow.addView(tile);
+			}
+		}
+
+		private String[] tabNames() {
+			switch (mode) {
+				case "deck": return new String[]{"Card", "Decks", "Banlist"};
+				case "menu": return new String[]{"Home", "Themes", "Card"};
+				default: return new String[]{"Card", "Duel log", "Chat"};
+			}
 		}
 
 		void bindLists() {
-			if (adapter == null || tab == TAB_CARD)
+			if (lineAdapter == null)
 				return;
-			adapter.setNotifyOnChange(false);
-			adapter.clear();
-			adapter.addAll(tab == TAB_CHAT ? chat : log);
-			adapter.notifyDataSetChanged();
+			lineAdapter.notifyDataSetChanged();
 		}
 
 		void bindTabs() {
 			if (cardView == null)
 				return;
-			cardView.setVisibility(tab == TAB_CARD ? View.VISIBLE : View.GONE);
-			list.setVisibility(tab == TAB_CARD ? View.GONE : View.VISIBLE);
+			final boolean deck = mode.equals("deck"), menu = mode.equals("menu");
+			final boolean showCard = menu ? tab == 2 : tab == 0;
+			final boolean showLines = !deck && !menu && tab != 0;
+			final boolean showPicker = deck && tab != 0;
+			final boolean cards = !cardList.isEmpty();
+			cardsPanel.setVisibility(cards ? View.VISIBLE : View.GONE);
+			cardView.setVisibility(showCard && !cards ? View.VISIBLE : View.GONE);
+			list.setVisibility(showLines && !cards ? View.VISIBLE : View.GONE);
+			picker.setVisibility(showPicker && !cards ? View.VISIBLE : View.GONE);
+			homeView.setVisibility(menu && tab == 0 && !cards ? View.VISIBLE : View.GONE);
+			themesView.setVisibility(menu && tab == 1 && !cards ? View.VISIBLE : View.GONE);
+			if (showLines)
+				lineAdapter.setLines(tab == 2 ? chat : log);
+			if (showPicker) {
+				itemAdapter.setItems(tab == 1 ? decks : banlists);
+				for (int i = 0; i < itemAdapter.getCount(); i++)
+					if (itemAdapter.getItem(i).selected)
+						picker.setSelection(Math.max(0, i - 2));
+			}
+			final String[] names = tabNames();
 			for (int i = 0; i < 3; i++) {
 				final boolean on = i == tab;
-				tabs[i].setTextColor(on ? Color.WHITE : SUBTLE);
+				tabs[i].setText(names[i]);
+				tabs[i].setTextColor(on ? T.btnText : T.subtle);
 				if (on) {
-					final var bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{BTN_TOP, BTN_BOTTOM});
+					final var bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{T.btnTop, T.btnBottom});
 					bg.setCornerRadius(dp(10));
+					bg.setStroke(dp(1), T.btnEdge);
 					tabs[i].setBackground(bg);
 				} else {
 					tabs[i].setBackground(null);
 				}
 			}
-			bindLists();
 		}
 
 		private void show(View v, boolean visible) {
@@ -983,42 +1582,62 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			if (status == null)
 				return;
 			// Rebuild only when something visible changed (snapshots repeat a lot).
-			final var key = new StringBuilder(mode).append('|').append(controller).append('|').append(panelShown).append('|')
-					.append(lpSelf).append('|').append(lpOpp).append('|').append(turn).append('|')
-					.append(nameSelf).append('|').append(nameOpp).append('|').append(prompts);
+			final var key = new StringBuilder(mode).append('|').append(controller).append('|').append(panelShown)
+					.append('|').append(lpSelf).append('|').append(lpOpp).append('|').append(turn).append('|')
+					.append(nameSelf).append('|').append(nameOpp).append('|').append(prompts).append('|').append(pendingDeck);
 			for (Control c : controls)
 				key.append('|').append(c.index).append(',').append(c.role).append(',').append(c.flags).append(',').append(c.label);
-			if (key.toString().equals(lastControlsKey))
+			for (List<Item> l : java.util.Arrays.asList(decks, banlists, cardTypes))
+				for (Item it : l)
+					key.append('|').append(it.selected ? '*' : ' ').append(it.name);
+			key.append("|L").append(cardListKind).append(cardListTitle);
+			for (CardEntry c : cardList)
+				key.append('|').append(c.code).append(c.selected ? '*' : ' ');
+			if (deckInfo != null)
+				key.append("|D").append(deckInfo.name).append(deckInfo.dirty).append(deckInfo.main).append(',').append(deckInfo.extra)
+						.append(',').append(deckInfo.side).append(deckInfo.banlist);
+			if (cardState != null)
+				key.append("|C").append(cardState.code).append(',').append(cardState.inMain + cardState.inExtra)
+						.append(',').append(cardState.inSide).append(',').append(cardState.limit).append(cardState.canAdd);
+			if (key.toString().equals(lastKey))
 				return;
-			lastControlsKey = key.toString();
+			lastKey = key.toString();
 
-			final boolean duel = mode.equals("duel");
+			final boolean duel = mode.equals("duel"), deck = mode.equals("deck"), side = mode.equals("side");
 			final List<Control> phases = new ArrayList<>(), actions = new ArrayList<>(), asks = new ArrayList<>(),
-					duelExtras = new ArrayList<>(), deck = new ArrayList<>();
+					duelExtras = new ArrayList<>(), deckTools = new ArrayList<>(), menu = new ArrayList<>();
 			for (Control c : controls) {
 				switch (c.group) {
 					case G_PHASE: phases.add(c); break;
 					case G_ACTION: actions.add(c); break;
 					case G_PROMPT: asks.add(c); break;
 					case G_DUEL: duelExtras.add(c); break;
-					case G_DECK: deck.add(c); break;
+					case G_DECK: deckTools.add(c); break;
+					case G_MENU: menu.add(c); break;
 					default: break;
 				}
 			}
 
-			/* status */
+			bindCards();
+			bindDuel(duel, phases, actions, asks, duelExtras);
+			bindPrompt(asks);
+			bindDeck(deck || side, deckTools);
+			bindMenu(menu);
+			bindLegend();
+			bindTabs();
+		}
+
+		private void bindDuel(boolean duel, List<Control> phases, List<Control> actions, List<Control> asks, List<Control> duelExtras) {
 			show(status, duel);
 			if (duel) {
-				statusSelf.setText(lpLine(nameSelf.isEmpty() ? "You" : nameSelf, lpSelf, LP_SELF, false));
-				statusOpp.setText(lpLine(nameOpp.isEmpty() ? "Opponent" : nameOpp, lpOpp, LP_OPP, true));
+				statusSelf.setText(lpLine(nameSelf.isEmpty() ? "You" : nameSelf, lpSelf, T.lpSelf, false));
+				statusOpp.setText(lpLine(nameOpp.isEmpty() ? "Opponent" : nameOpp, lpOpp, T.lpOpp, true));
 				statusTurn.setText(turn > 0 ? "TURN " + turn : "DUEL");
 				phaseRow.removeAllViews();
 				for (Control c : phases)
 					phaseRow.addView(phasePill(c));
 				phaseRow.setVisibility(phases.isEmpty() ? View.GONE : View.VISIBLE);
 			}
-
-			/* actions + chain options */
 			boolean hasPrimary = false;
 			for (Control c : asks)
 				if (c.role == R_PRIMARY && c.has(F_ENABLED))
@@ -1033,101 +1652,222 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				}
 				actionsFlow.addView(button(c, 16, false));
 			}
+			actionsTitle.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
+			actionsFlow.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
 			duelFlow.removeAllViews();
 			for (Control c : duelExtras)
 				duelFlow.addView(button(c, 13, true));
-			if (duel) {
-				final var panel = new Control();
-				panel.label = "\u2699 Game panel";
-				panel.flags = F_ENABLED | F_TOGGLE | (panelShown ? F_PRESSED : 0);
-				panel.index = -1;
-				final View b = button(panel, 13, true);
-				b.setOnClickListener(v -> {
-					try {
-						EpNativeActivity.dualScreenTogglePanel();
-					} catch (UnsatisfiedLinkError ignored) {
-					}
-				});
-				duelFlow.addView(b);
-			}
-			actionsTitle.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
-			actionsFlow.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
+			if (duel)
+				duelFlow.addView(button("\u2699 Game panel", 13, true, panelShown, true, null,
+						() -> callNative(EpNativeActivity::dualScreenTogglePanel)));
 			duelFlow.setVisibility(duelFlow.getChildCount() == 0 ? View.GONE : View.VISIBLE);
-			show(actionsPanel, !actions.isEmpty() || duelFlow.getChildCount() > 0);
+			pilesFlow.removeAllViews();
+			if (duel) {
+				// Your piles open like tapping them on the field (Special Summon / Activate / List);
+				// the opponent's are view only (the game's F4-F8 hotkeys).
+				final String[] own = {"Extra Deck", "GY", "Banished", "Deck"};
+				final int[] ownLoc = {0x40, 0x10, 0x20, 0x01};
+				for (int i = 0; i < own.length; i++) {
+					final int loc = ownLoc[i];
+					pilesFlow.addView(button(own[i], 13, true, i == 0, true, null,
+							() -> callNative(() -> EpNativeActivity.dualScreenOpenPile(loc))));
+				}
+				final String[] opp = {"Materials", "Opp GY", "Opp Banished", "Opp Extra", "Opp Materials"};
+				final int[] oppKey = {3, 4, 5, 6, 7};
+				for (int i = 0; i < opp.length; i++) {
+					final int which = oppKey[i];
+					pilesFlow.addView(button(opp[i], 12, true, false, true, null,
+							() -> callNative(() -> EpNativeActivity.dualScreenPile(which))));
+				}
+			}
+			pilesTitle.setVisibility(duel ? View.VISIBLE : View.GONE);
+			pilesFlow.setVisibility(duel ? View.VISIBLE : View.GONE);
+			show(actionsPanel, duel || !actions.isEmpty() || duelFlow.getChildCount() > 0);
+		}
 
-			/* prompt */
+		private void bindPrompt(List<Control> asks) {
 			promptFlow.removeAllViews();
 			for (Control c : asks)
 				promptFlow.addView(button(c, 17, false));
 			promptText.setText(TextUtils.join("\n", prompts));
 			promptText.setVisibility(prompts.isEmpty() ? View.GONE : View.VISIBLE);
 			show(promptPanel, !asks.isEmpty() || !prompts.isEmpty());
+		}
 
-			/* deck editor */
-			deckFlow.removeAllViews();
-			final boolean building = mode.equals("deck") || mode.equals("side");
-			if (mode.equals("deck")) {
-				final var search = new Control();
-				search.label = "\uD83D\uDD0D  Search cards";
-				search.flags = F_ENABLED;
-				search.index = -1;
-				final View b = button(search, 15, true);
-				b.setOnClickListener(v -> {
-					try {
-						EpNativeActivity.dualScreenSearch();
-					} catch (UnsatisfiedLinkError ignored) {
-					}
-				});
-				deckFlow.addView(b);
+		private void bindDeck(boolean building, List<Control> tools) {
+			show(deckHeader, building && deckInfo != null);
+			show(deckPanel, building);
+			if (!building)
+				return;
+			if (deckInfo != null) {
+				deckName.setText(deckInfo.name.isEmpty() ? "Untitled deck" : deckInfo.name);
+				deckDirty.setVisibility(deckInfo.dirty ? View.VISIBLE : View.GONE);
+				final var sb = new SpannableStringBuilder();
+				stat(sb, "Main", deckInfo.main, deckInfo.main < 40 || deckInfo.main > 60);
+				sb.append(String.format(Locale.ROOT, " (%dM %dS %dT)", deckInfo.monsters, deckInfo.spells, deckInfo.traps));
+				sb.append("   ");
+				stat(sb, "Extra", deckInfo.extra, deckInfo.extra > 15);
+				sb.append("   ");
+				stat(sb, "Side", deckInfo.side, deckInfo.side > 15);
+				if (!deckInfo.banlist.isEmpty())
+					sb.append("   \u2022 ").append(deckInfo.banlist);
+				deckStats.setText(sb);
 			}
-			for (Control c : deck)
-				deckFlow.addView(button(c, 15, true));
-			show(deckPanel, building && deckFlow.getChildCount() > 0);
-
-			/* controller legend */
-			legend.removeAllViews();
-			if (controller) {
-				addLegend("A", "Select");
-				addLegend("B", "Back");
-				addLegend("\u271A", "Cursor");
-				addLegend("SELECT", "Tabs");
-				final boolean nin = nintendoLayout();
-				final var chip = label(12, TEXT);
-				chip.setText(nin ? "Layout: Nintendo" : "Layout: Xbox");
-				chip.setPadding(dp(10), dp(4), dp(10), dp(4));
-				final var bg = new GradientDrawable();
-				bg.setCornerRadius(dp(10));
-				bg.setStroke(dp(1), BTN_EDGE);
-				chip.setBackground(bg);
-				final var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-				lp.leftMargin = dp(12);
-				chip.setLayoutParams(lp);
-				chip.setOnClickListener(v -> {
-					setNintendoLayout(!nin);
-					lastControlsKey = null;
+			// Switching decks with unsaved edits silently drops them in the game: ask first
+			confirmRow.removeAllViews();
+			if (pendingDeck >= 0) {
+				confirmText.setText("Unsaved changes will be lost. Switch deck anyway?");
+				confirmRow.addView(confirmText, matchWrap(dp(6)));
+				final var buttons = new FlowLayout(getContext(), dp(8));
+				buttons.addView(button("Save first", 14, true, true, true, null, () -> {
+					for (Control c : tools)
+						if (c.label.equals(saveLabel(tools))) {
+							click(c.index);
+							break;
+						}
+					pendingDeck = -1;
+					lastKey = null;
 					bindControls();
-				});
-				legend.addView(chip);
+				}));
+				final int target = pendingDeck;
+				buttons.addView(button("Switch", 14, true, false, true, null, () -> {
+					pendingDeck = -1;
+					callNative(() -> EpNativeActivity.dualScreenCombo(0, target));
+				}));
+				buttons.addView(button("Cancel", 14, true, false, true, null, () -> {
+					pendingDeck = -1;
+					lastKey = null;
+					bindControls();
+				}));
+				confirmRow.addView(buttons, matchWrap(dp(6)));
+			}
+			confirmRow.setVisibility(pendingDeck >= 0 ? View.VISIBLE : View.GONE);
+
+			/* shown card: copies in deck + add/remove */
+			cardFlow.removeAllViews();
+			if (cardState != null && mode.equals("deck")) {
+				final int inDeck = cardState.inMain + cardState.inExtra;
+				final var sb = new SpannableStringBuilder();
+				sb.append("In deck ");
+				final int s = sb.length();
+				sb.append(String.valueOf(inDeck + cardState.inSide)).append(" / ").append(String.valueOf(cardState.limit));
+				sb.setSpan(new StyleSpan(Typeface.BOLD), s, sb.length(), 0);
+				sb.setSpan(new ForegroundColorSpan(cardState.limit == 0 ? T.lpOpp : T.highlight), s, sb.length(), 0);
+				if (cardState.inSide > 0)
+					sb.append("  (").append(String.valueOf(cardState.inSide)).append(" side)");
+				if (cardState.limit == 0)
+					sb.append("  \u2022 Forbidden");
+				cardCount.setText(sb);
+				cardFlow.addView(button("+ Deck", 14, true, false, cardState.canAdd, null,
+						() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(0))));
+				cardFlow.addView(button("+ Side", 14, true, false, cardState.canAdd, null,
+						() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(1))));
+				cardFlow.addView(button("\u2212 Remove", 14, true, false, inDeck + cardState.inSide > 0, null,
+						() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(2))));
+			} else {
+				cardCount.setText(mode.equals("side") ? "Siding: tap cards on the top screen to swap them" : "Tap a card to add or remove it here");
+			}
+			cardCount.setTextColor(T.text);
+
+			/* quick type filters + search */
+			filterFlow.removeAllViews();
+			if (mode.equals("deck")) {
+				for (Item it : cardTypes)
+					filterFlow.addView(button(it.name, 13, true, it.selected, true, null,
+							() -> callNative(() -> EpNativeActivity.dualScreenCombo(2, it.index))));
+				filterFlow.addView(button("\uD83D\uDD0D Search", 13, true, false, true, null,
+						() -> callNative(EpNativeActivity::dualScreenSearch)));
+			}
+
+			/* the editor's own buttons; Save glows while there are unsaved changes */
+			deckFlow.removeAllViews();
+			final String save = saveLabel(tools);
+			for (Control c : tools) {
+				final boolean isSave = c.label.equals(save) && deckInfo != null && deckInfo.dirty;
+				deckFlow.addView(button(c.label, 13, true, isSave, c.has(F_ENABLED), null, () -> click(c.index)));
+			}
+			filterFlow.setVisibility(filterFlow.getChildCount() == 0 ? View.GONE : View.VISIBLE);
+		}
+
+		/** The game's Save button is tagged with its own role (see collectControls). */
+		private String saveLabel(List<Control> tools) {
+			for (Control c : tools)
+				if (c.role == R_SAVE)
+					return c.label;
+			return "";
+		}
+
+		private void stat(SpannableStringBuilder sb, String what, int n, boolean bad) {
+			sb.append(what).append(' ');
+			final int s = sb.length();
+			sb.append(String.valueOf(n));
+			sb.setSpan(new StyleSpan(Typeface.BOLD), s, sb.length(), 0);
+			sb.setSpan(new ForegroundColorSpan(bad ? T.lpOpp : T.text), s, sb.length(), 0);
+		}
+
+		private void onPick(Item it) {
+			if (it == null || it.selected)
+				return;
+			if (tab == 1) {
+				if (deckInfo != null && deckInfo.dirty) {
+					pendingDeck = it.index;
+					lastKey = null;
+					bindControls();
+					return;
+				}
+				callNative(() -> EpNativeActivity.dualScreenCombo(0, it.index));
+			} else {
+				callNative(() -> EpNativeActivity.dualScreenCombo(1, it.index));
 			}
 		}
 
-		private CharSequence lpLine(String who, int lp, int color, boolean right) {
-			final var sb = new android.text.SpannableStringBuilder();
-			final String lpText = String.valueOf(lp);
-			if (right) {
-				sb.append(who).append("  ");
-				final int s = sb.length();
-				sb.append(lpText);
-				sb.setSpan(new android.text.style.ForegroundColorSpan(color), s, sb.length(), 0);
-				sb.setSpan(new android.text.style.RelativeSizeSpan(1.5f), s, sb.length(), 0);
-				sb.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), s, sb.length(), 0);
-			} else {
-				sb.append(lpText);
-				sb.setSpan(new android.text.style.ForegroundColorSpan(color), 0, sb.length(), 0);
-				sb.setSpan(new android.text.style.RelativeSizeSpan(1.5f), 0, sb.length(), 0);
-				sb.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, sb.length(), 0);
-				sb.append("  ").append(who);
+		private void bindMenu(List<Control> menu) {
+			homeFlow.removeAllViews();
+			for (Control c : menu) {
+				final View b = button(c.label, 17, false, false, c.has(F_ENABLED), null, () -> click(c.index));
+				b.setMinimumWidth(dp(200));
+				homeFlow.addView(b);
 			}
+		}
+
+		private void bindLegend() {
+			legend.removeAllViews();
+			if (!controller)
+				return;
+			addLegend("A", "Select");
+			addLegend("B", mode.equals("deck") ? "Add/Remove" : "Back");
+			addLegend("SELECT", "Tabs");
+			final boolean nin = nintendoLayout();
+			final var chip = label(12, T.text);
+			chip.setText(nin ? "Layout: Nintendo" : "Layout: Xbox");
+			chip.setPadding(dp(10), dp(4), dp(10), dp(4));
+			final var bg = new GradientDrawable();
+			bg.setCornerRadius(dp(10));
+			bg.setStroke(dp(1), T.btnEdge);
+			chip.setBackground(bg);
+			final var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+			lp.leftMargin = dp(12);
+			chip.setLayoutParams(lp);
+			chip.setOnClickListener(v -> {
+				setNintendoLayout(!nin);
+				lastKey = null;
+				bindControls();
+			});
+			legend.addView(chip);
+		}
+
+		private CharSequence lpLine(String who, int lp, int color, boolean right) {
+			final var sb = new SpannableStringBuilder();
+			final String lpText = String.valueOf(lp);
+			if (right)
+				sb.append(who).append("  ");
+			final int s = sb.length();
+			sb.append(lpText);
+			sb.setSpan(new ForegroundColorSpan(color), s, sb.length(), 0);
+			sb.setSpan(new RelativeSizeSpan(1.5f), s, sb.length(), 0);
+			sb.setSpan(new StyleSpan(Typeface.BOLD), s, sb.length(), 0);
+			if (!right)
+				sb.append("  ").append(who);
 			return sb;
 		}
 
@@ -1141,10 +1881,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			final var bg = new GradientDrawable();
 			bg.setCornerRadius(dp(20));
 			if (current) {
-				bg.setColor(GOLD);
+				bg.setColor(T.highlight);
 			} else if (pressable) {
-				bg.setColors(new int[]{BTN_TOP, BTN_BOTTOM});
-				bg.setStroke(dp(1), BTN_EDGE);
+				bg.setColors(new int[]{T.btnTop, T.btnBottom});
+				bg.setStroke(dp(1), T.btnEdge);
 			} else {
 				bg.setColor(Color.argb(60, 255, 255, 255));
 			}
@@ -1154,7 +1894,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				((LinearLayout.LayoutParams) g.getLayoutParams()).rightMargin = dp(6);
 				row.addView(g);
 			}
-			final var t = label(14, current ? Color.rgb(30, 20, 0) : TEXT);
+			final var t = label(14, current ? T.onHighlight : T.btnText);
 			t.setTypeface(Typeface.DEFAULT_BOLD);
 			t.setText(c.label);
 			row.addView(t);
@@ -1170,74 +1910,86 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			final var g = glyph(which);
 			((LinearLayout.LayoutParams) g.getLayoutParams()).leftMargin = dp(10);
 			legend.addView(g);
-			final var t = label(12, SUBTLE);
+			final var t = label(12, T.subtle);
 			t.setText(what);
 			t.setPadding(dp(5), 0, 0, 0);
 			legend.addView(t);
 		}
-	}
 
-	/** Lays children out left to right, wrapping onto new lines; centres each line. */
-	private static final class FlowLayout extends ViewGroup {
-		private final int gap;
+		/* ---- list adapters ---- */
 
-		FlowLayout(Context context, int gap) {
-			super(context);
-			this.gap = gap;
-		}
+		private final class LineAdapter extends BaseAdapter {
+			private List<String> lines = new ArrayList<>();
 
-		@Override
-		protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-			final int maxWidth = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
-			int x = 0, y = 0, lineHeight = 0;
-			for (int i = 0; i < getChildCount(); i++) {
-				final View child = getChildAt(i);
-				if (child.getVisibility() == GONE)
-					continue;
-				child.measure(MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST),
-						MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-				if (x > 0 && x + child.getMeasuredWidth() > maxWidth) {
-					x = 0;
-					y += lineHeight + gap;
-					lineHeight = 0;
-				}
-				x += child.getMeasuredWidth() + gap;
-				lineHeight = Math.max(lineHeight, child.getMeasuredHeight());
+			void setLines(List<String> l) {
+				lines = l;
+				notifyDataSetChanged();
 			}
-			setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), y + lineHeight + getPaddingTop() + getPaddingBottom());
+
+			@Override
+			public int getCount() {
+				return lines.size();
+			}
+
+			@Override
+			public String getItem(int position) {
+				return lines.get(position);
+			}
+
+			@Override
+			public long getItemId(int position) {
+				return position;
+			}
+
+			@Override
+			public View getView(int position, View convertView, ViewGroup parent) {
+				final TextView v = convertView instanceof TextView ? (TextView) convertView : label(14, T.text);
+				v.setPadding(dp(4), dp(3), dp(4), dp(3));
+				v.setText(getItem(position));
+				return v;
+			}
 		}
 
-		@Override
-		protected void onLayout(boolean changed, int l, int t, int r, int b) {
-			final int maxWidth = r - l - getPaddingLeft() - getPaddingRight();
-			int i = 0, y = getPaddingTop();
-			while (i < getChildCount()) {
-				// collect one line
-				int lineWidth = 0, lineHeight = 0, end = i;
-				while (end < getChildCount()) {
-					final View c = getChildAt(end);
-					if (c.getVisibility() == GONE) {
-						end++;
-						continue;
-					}
-					final int w = c.getMeasuredWidth();
-					if (lineWidth > 0 && lineWidth + gap + w > maxWidth)
-						break;
-					lineWidth += (lineWidth > 0 ? gap : 0) + w;
-					lineHeight = Math.max(lineHeight, c.getMeasuredHeight());
-					end++;
+		private final class ItemAdapter extends BaseAdapter {
+			private List<Item> items = new ArrayList<>();
+
+			void setItems(List<Item> l) {
+				items = new ArrayList<>(l);
+				notifyDataSetChanged();
+			}
+
+			@Override
+			public int getCount() {
+				return items.size();
+			}
+
+			@Override
+			public Item getItem(int position) {
+				return position >= 0 && position < items.size() ? items.get(position) : null;
+			}
+
+			@Override
+			public long getItemId(int position) {
+				return position;
+			}
+
+			@Override
+			public View getView(int position, View convertView, ViewGroup parent) {
+				final TextView v = convertView instanceof TextView ? (TextView) convertView : label(16, T.text);
+				final Item it = items.get(position);
+				v.setPadding(dp(12), dp(10), dp(12), dp(10));
+				v.setText(it.selected ? "\u2713  " + it.name : it.name);
+				v.setTypeface(it.selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+				v.setTextColor(it.selected ? T.highlight : T.text);
+				if (it.selected) {
+					final var bg = new GradientDrawable();
+					bg.setCornerRadius(dp(10));
+					bg.setColor(Color.argb(40, Color.red(T.highlight), Color.green(T.highlight), Color.blue(T.highlight)));
+					v.setBackground(bg);
+				} else {
+					v.setBackground(null);
 				}
-				int x = getPaddingLeft() + (maxWidth - lineWidth) / 2;
-				for (int k = i; k < end; k++) {
-					final View c = getChildAt(k);
-					if (c.getVisibility() == GONE)
-						continue;
-					final int cy = y + (lineHeight - c.getMeasuredHeight()) / 2;
-					c.layout(x, cy, x + c.getMeasuredWidth(), cy + c.getMeasuredHeight());
-					x += c.getMeasuredWidth() + gap;
-				}
-				y += lineHeight + gap;
-				i = end;
+				return v;
 			}
 		}
 	}
