@@ -60,7 +60,7 @@ public class EdoproApp extends Application {
 		for (var info : infos) { // newest first
 			if (info.getTimestamp() <= lastSeen)
 				break;
-			if (isCrash(info.getReason())) {
+			if (isCrash(info)) {
 				crash = info;
 				break;
 			}
@@ -87,26 +87,43 @@ public class EdoproApp extends Application {
 		} catch (Exception e) {
 			sb.append("(no trace: ").append(e).append(")\n");
 		}
+		final var errorLog = gameErrorLog(ctx);
+		if (errorLog != null)
+			sb.append("\n---- EDOPro error.log ----\n").append(errorLog);
+		final var log = ownLogcat(crash.getTimestamp());
+		if (log != null)
+			sb.append("\n---- app log before exit ----\n").append(log);
 		var report = sb.toString();
-		if (report.length() > 60000)
-			report = report.substring(0, 60000) + "\n…(truncated)";
+		if (report.length() > 90000)
+			report = report.substring(0, 90000) + "\n…(truncated)";
 
 		write(new File(ctx.getFilesDir(), PENDING_FILE), report);
 		saveToDownloads(ctx, report);
 	}
 
-	private static boolean isCrash(int reason) {
-		return reason == ApplicationExitInfo.REASON_CRASH
-				|| reason == ApplicationExitInfo.REASON_CRASH_NATIVE
-				|| reason == ApplicationExitInfo.REASON_ANR
-				|| reason == ApplicationExitInfo.REASON_INITIALIZATION_FAILURE
-				|| reason == ApplicationExitInfo.REASON_SIGNALED
-				|| reason == ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE
-				|| reason == ApplicationExitInfo.REASON_LOW_MEMORY;
+	private static boolean isCrash(ApplicationExitInfo info) {
+		switch (info.getReason()) {
+			case ApplicationExitInfo.REASON_EXIT_SELF:
+				// The game quitting on its own: only interesting with an error status.
+				return info.getStatus() != 0;
+			case ApplicationExitInfo.REASON_CRASH:
+			case ApplicationExitInfo.REASON_CRASH_NATIVE:
+			case ApplicationExitInfo.REASON_ANR:
+			case ApplicationExitInfo.REASON_INITIALIZATION_FAILURE:
+			case ApplicationExitInfo.REASON_SIGNALED:
+			case ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE:
+			case ApplicationExitInfo.REASON_LOW_MEMORY:
+			case ApplicationExitInfo.REASON_OTHER:
+				return true;
+			default:
+				return false;
+		}
 	}
 
 	private static String reasonName(int r) {
 		switch (r) {
+			case ApplicationExitInfo.REASON_EXIT_SELF: return "App quit on its own (exit/System.exit)";
+			case ApplicationExitInfo.REASON_OTHER: return "Other";
 			case ApplicationExitInfo.REASON_CRASH: return "Java crash";
 			case ApplicationExitInfo.REASON_CRASH_NATIVE: return "Native crash";
 			case ApplicationExitInfo.REASON_ANR: return "Not responding (ANR)";
@@ -125,6 +142,43 @@ public class EdoproApp extends Application {
 		while ((n = in.read(buf)) > 0 && out.size() < 4_000_000)
 			out.write(buf, 0, n);
 		return out.toByteArray();
+	}
+
+	/** EDOPro writes startup failures to error.log in its working directory. */
+	private static String gameErrorLog(Context ctx) {
+		try {
+			String dir = CrashReport.read(new File(ctx.getFilesDir(), "working_dir")).trim();
+			if (dir.isEmpty()) {
+				final var ext = ctx.getExternalFilesDir("EDOPro");
+				if (ext == null)
+					return null;
+				dir = ext.getPath();
+			}
+			final var f = new File(dir, "error.log");
+			if (!f.exists())
+				return null;
+			var text = CrashReport.read(f);
+			if (text.length() > 8000)
+				text = "…" + text.substring(text.length() - 8000);
+			return text;
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	/** This app's own log lines (apps may read their own), up to the moment it died. */
+	private static String ownLogcat(long untilMillis) {
+		try {
+			final var since = String.format(Locale.US, "%.3f", (untilMillis - 120_000) / 1000.0);
+			final var p = Runtime.getRuntime().exec(new String[]{"logcat", "-d", "-v", "time", "-v", "epoch", "-T", since});
+			final var bytes = readAll(p.getInputStream());
+			var text = new String(bytes);
+			if (text.length() > 40000)
+				text = "…" + text.substring(text.length() - 40000);
+			return text.isEmpty() ? null : text;
+		} catch (Exception e) {
+			return "(couldn't read log: " + e + ")";
+		}
 	}
 
 	/** Extract runs of printable ASCII (like the `strings` tool). */
