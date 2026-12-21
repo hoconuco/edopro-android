@@ -42,6 +42,13 @@ public class EpNativeActivity extends NativeActivity {
 
 	public static native void errorDialogReturn();
 
+	/* Dual screen companion -> game */
+	public static native void dualScreenSetActive(boolean active);
+
+	public static native void dualScreenClick(int index);
+
+	public static native void dualScreenSearch();
+
 	private boolean use_windbot;
 
 	private StorageOperations storage;
@@ -467,6 +474,24 @@ public class EpNativeActivity extends NativeActivity {
 	public void dualScreenClearChat() {
 		if (dualScreen != null)
 			dualScreen.clearChat();
+	}
+
+	@SuppressWarnings("unused")
+	public void dualScreenControls(String snapshot) {
+		if (dualScreen != null)
+			dualScreen.setControls(snapshot);
+	}
+
+	@SuppressWarnings("unused")
+	public void dualScreenController(boolean active) {
+		if (dualScreen != null)
+			dualScreen.setController(active);
+	}
+
+	@SuppressWarnings("unused")
+	public void dualScreenNextTab() {
+		if (dualScreen != null)
+			dualScreen.nextTab();
 	}
 
 	@Override
