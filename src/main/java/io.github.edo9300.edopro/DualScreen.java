@@ -114,8 +114,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					Color.argb(225, 14, 12, 8), Color.argb(170, 212, 175, 55),
 					Color.rgb(247, 241, 225), Color.rgb(184, 169, 127), Color.rgb(233, 196, 106),
 					Color.rgb(255, 210, 74), Color.rgb(30, 22, 4),
-					Color.rgb(64, 52, 22), Color.rgb(26, 21, 9), Color.rgb(92, 72, 18), Color.rgb(212, 175, 55),
-					Color.rgb(255, 231, 163), Color.rgb(120, 200, 255), Color.rgb(255, 120, 120)),
+					Color.rgb(96, 78, 30), Color.rgb(38, 30, 10), Color.rgb(120, 94, 24), Color.rgb(232, 196, 90),
+					Color.rgb(255, 246, 220), Color.rgb(120, 200, 255), Color.rgb(255, 120, 120)),
 			new Theme("ignis", "Ignis Purple",
 					Color.rgb(22, 14, 46), Color.BLACK, Color.argb(46, 140, 110, 255),
 					Color.argb(80, 124, 58, 237), Color.argb(70, 255, 120, 40),
@@ -899,6 +899,35 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private FlowLayout cardsFlow;
 		private boolean cardsDetailOn = false;
 		private boolean pilesOpponent = false;
+		private boolean moreOpen = false;
+
+		/** Mutually exclusive game toggles (chain options) drawn as one pill switch. */
+		private View segmented(List<Control> options) {
+			final var row = new LinearLayout(getContext());
+			row.setOrientation(LinearLayout.HORIZONTAL);
+			final var bg = new GradientDrawable();
+			bg.setCornerRadius(dp(12));
+			bg.setStroke(dp(1), T.btnEdge);
+			row.setBackground(bg);
+			row.setPadding(dp(2), dp(2), dp(2), dp(2));
+			for (Control c : options) {
+				final boolean on = c.has(F_PRESSED);
+				final var t = label(13, on ? T.onHighlight : T.text);
+				t.setTypeface(Typeface.DEFAULT_BOLD);
+				t.setText(c.label);
+				t.setPadding(dp(10), dp(6), dp(10), dp(6));
+				if (on) {
+					final var ob = new GradientDrawable();
+					ob.setCornerRadius(dp(10));
+					ob.setColor(T.highlight);
+					t.setBackground(ob);
+				}
+				if (c.has(F_ENABLED))
+					t.setOnClickListener(v -> click(c.index));
+				row.addView(t);
+			}
+			return row;
+		}
 
 		CompanionPresentation(Context outer, Display display) {
 			super(outer, display);
@@ -1006,7 +1035,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			final var t = label(sp, T.btnText);
 			t.setTypeface(Typeface.DEFAULT_BOLD);
 			t.setText(text);
-			t.setShadowLayer(dp(2), 0, dp(1), Color.argb(160, 0, 0, 0));
+			t.setShadowLayer(dp(1), 0, dp(1), Color.argb(120, 0, 0, 0));
 			row.addView(t);
 			row.setAlpha(enabled ? 1f : 0.4f);
 			row.setEnabled(enabled);
@@ -1284,6 +1313,27 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				buildThemes();
 			});
 			themesList.addView(matchRow, matchWrap(dp(8)));
+			final boolean nin = nintendoLayout();
+			final var layoutRow = new LinearLayout(getContext());
+			layoutRow.setOrientation(LinearLayout.HORIZONTAL);
+			layoutRow.setGravity(Gravity.CENTER_VERTICAL);
+			layoutRow.setPadding(dp(12), dp(10), dp(12), dp(10));
+			layoutRow.setBackground(mbg.getConstantState().newDrawable().mutate());
+			final var lcol = new LinearLayout(getContext());
+			lcol.setOrientation(LinearLayout.VERTICAL);
+			final var lt = label(16, T.text);
+			lt.setTypeface(Typeface.DEFAULT_BOLD);
+			lt.setText("Controller buttons");
+			lcol.addView(lt);
+			final var ls = label(12, T.subtle);
+			ls.setText(nin ? "Nintendo: A is the right button, B the bottom one" : "Xbox: A is the bottom button, B the right one");
+			lcol.addView(ls);
+			layoutRow.addView(lcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			layoutRow.addView(button(nin ? "Nintendo" : "Xbox", 13, true, false, true, null, () -> {
+				setNintendoLayout(!nin);
+				buildThemes();
+			}));
+			themesList.addView(layoutRow, matchWrap(dp(8)));
 			for (Theme theme : THEMES) {
 				final var row = new LinearLayout(getContext());
 				row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1744,11 +1794,28 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			actionsTitle.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
 			actionsFlow.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
 			duelFlow.removeAllViews();
+			// Chain options as one segmented switch; the rarely used rest sits behind "More"
+			final List<Control> chain = new ArrayList<>(), more = new ArrayList<>();
 			for (Control c : duelExtras)
-				duelFlow.addView(button(c, 13, true));
-			if (duel)
-				duelFlow.addView(button("\u2699 Game panel", 13, true, panelShown, true, null,
-						() -> callNative(EpNativeActivity::dualScreenTogglePanel)));
+				(c.has(F_TOGGLE) ? chain : more).add(c);
+			if (!chain.isEmpty())
+				duelFlow.addView(segmented(chain));
+			if (duel) {
+				duelFlow.addView(button(moreOpen ? "\u25B4 Less" : "\u22EF More", 13, true, false, true, null, () -> {
+					moreOpen = !moreOpen;
+					lastKey = null;
+					bindControls();
+				}));
+				if (moreOpen) {
+					for (Control c : more)
+						duelFlow.addView(button(c, 13, true));
+					duelFlow.addView(button("\u2699 Game panel", 13, true, panelShown, true, null,
+							() -> callNative(EpNativeActivity::dualScreenTogglePanel)));
+				}
+			} else {
+				for (Control c : more)
+					duelFlow.addView(button(c, 13, true));
+			}
 			duelFlow.setVisibility(duelFlow.getChildCount() == 0 ? View.GONE : View.VISIBLE);
 			pilesFlow.removeAllViews();
 			if (duel) {
@@ -1960,23 +2027,6 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			addLegend("A", "Select");
 			addLegend("B", mode.equals("deck") ? "Add/Remove" : "Back");
 			addLegend("SELECT", "Tabs");
-			final boolean nin = nintendoLayout();
-			final var chip = label(12, T.text);
-			chip.setText(nin ? "Layout: Nintendo" : "Layout: Xbox");
-			chip.setPadding(dp(10), dp(4), dp(10), dp(4));
-			final var bg = new GradientDrawable();
-			bg.setCornerRadius(dp(10));
-			bg.setStroke(dp(1), T.btnEdge);
-			chip.setBackground(bg);
-			final var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-			lp.leftMargin = dp(12);
-			chip.setLayoutParams(lp);
-			chip.setOnClickListener(v -> {
-				setNintendoLayout(!nin);
-				lastKey = null;
-				bindControls();
-			});
-			legend.addView(chip);
 		}
 
 		private CharSequence lpLine(String who, int lp, int color, boolean right) {
@@ -2006,6 +2056,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			if (current) {
 				bg.setColor(T.highlight);
 			} else if (pressable) {
+				bg.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
 				bg.setColors(new int[]{T.btnTop, T.btnBottom});
 				bg.setStroke(dp(1), T.btnEdge);
 			} else {
