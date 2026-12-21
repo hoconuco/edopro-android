@@ -98,6 +98,12 @@ public class MainActivity extends Activity {
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
+		if (CrashReport.install(this, this::launch))
+			return;
+		launch();
+	}
+
+	private void launch() {
 		var intent = getIntent();
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
 			var extras = this.getIntent().getExtras();

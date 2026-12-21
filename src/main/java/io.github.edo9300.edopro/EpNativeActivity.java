@@ -472,6 +472,8 @@ public class EpNativeActivity extends NativeActivity {
 	@Override
 	@SuppressWarnings("deprecation")
 	public void onDestroy() {
+		if (isFinishing())
+			CrashReport.markCleanExit(this);
 		super.onDestroy();
 		LocalBroadcastManager.getInstance(this).unregisterReceiver(myReceiver);
 	}

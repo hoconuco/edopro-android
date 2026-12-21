@@ -81,13 +81,20 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 	void onStart() {
 		started = true;
-		displayManager.registerDisplayListener(this, ui);
-		updatePresentation();
+		try {
+			displayManager.registerDisplayListener(this, ui);
+			updatePresentation();
+		} catch (RuntimeException e) {
+			Log.w(TAG, "Companion screen disabled: " + e);
+		}
 	}
 
 	void onStop() {
 		started = false;
-		displayManager.unregisterDisplayListener(this);
+		try {
+			displayManager.unregisterDisplayListener(this);
+		} catch (RuntimeException ignored) {
+		}
 		dismiss();
 	}
 
@@ -109,16 +116,30 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	@SuppressWarnings("deprecation")
 	private Display findSecondaryDisplay() {
 		final int ownId = activity.getWindowManager().getDefaultDisplay().getDisplayId();
-		// Displays flagged for presentations first, then any other built-in/attached display.
+		// Only real presentation-capable screens (built-in second panels, HDMI, ...).
+		// Private/virtual displays (screen recording, casting, OEM overlays) must be skipped:
+		// showing a window on them crashes on some phones.
 		for (Display d : displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
-			if (d.getDisplayId() != ownId && isOn(d))
+			if (d.getDisplayId() != ownId && isOn(d) && (d.getFlags() & Display.FLAG_PRIVATE) == 0)
 				return d;
 		}
+		// Some handhelds expose their second panel as a plain built-in display without the
+		// presentation flag; accept those too, but never virtual/overlay displays.
 		for (Display d : displayManager.getDisplays()) {
-			if (d.getDisplayId() != ownId && isOn(d))
+			if (d.getDisplayId() != ownId && isOn(d) && (d.getFlags() & Display.FLAG_PRIVATE) == 0 && isPhysical(d))
 				return d;
 		}
 		return null;
+	}
+
+	// Display.getType() is hidden API: TYPE_INTERNAL = 1, TYPE_EXTERNAL = 2 are physical panels.
+	private static boolean isPhysical(Display d) {
+		try {
+			final int type = (int) Display.class.getMethod("getType").invoke(d);
+			return type == 1 || type == 2;
+		} catch (Throwable t) {
+			return false;
+		}
 	}
 
 	private static boolean isOn(Display d) {
@@ -139,7 +160,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			presentation = new CompanionPresentation(activity, target);
 			presentation.show();
 			Log.i(TAG, "Showing companion screen on display " + target.getDisplayId() + " (" + target.getName() + ")");
-		} catch (WindowManager.InvalidDisplayException | IllegalStateException e) {
+		} catch (RuntimeException e) {
 			Log.w(TAG, "Couldn't show companion screen: " + e.getMessage());
 			presentation = null;
 		}
