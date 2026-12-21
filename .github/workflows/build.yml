@@ -24,7 +24,7 @@ jobs:
         submodules: recursive
     - name: Install apt deps
       run: |
-        sudo apt install lua5.3
+        sudo apt install lua5.3 p7zip-full rsync
     - name: Download libwindbot
       run: |
         mkdir -p libs
@@ -38,6 +38,9 @@ jobs:
        ./ci/touch-assets.sh
     - name: Build client
       run: ./ci/build-android.sh
+    - name: Bundle game data (forks without deploy secrets)
+      if: ${{ env.DEPLOY_TOKEN == '' }}
+      run: ./ci/fork-assets.sh
     - name: Build base apk
       run: |
        ./gradlew assemble
