@@ -41,6 +41,15 @@ jobs:
        ./ci/touch-assets.sh
     - name: Build client
       run: ./ci/build-android.sh
+    - name: Check 16 KB page alignment of native libraries
+      run: |
+        fail=0
+        for so in $(find libs obj -path '*arm64-v8a*' -name '*.so' 2>/dev/null); do
+          align=$(readelf -lW "$so" | awk '/LOAD/{print $NF}' | sort -u | head -1)
+          echo "$so: $align"
+          if [[ $((align)) -lt 16384 ]]; then echo "::error::$so is not 16 KB aligned"; fail=1; fi
+        done
+        exit $fail
     - name: Bundle game data (forks without deploy secrets)
       if: ${{ env.DEPLOY_TOKEN == '' }}
       run: ./ci/fork-assets.sh
