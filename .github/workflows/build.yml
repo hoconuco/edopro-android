@@ -3,6 +3,8 @@ on: [push, pull_request, workflow_dispatch]
 jobs:
   build-apk:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     env:
       DEPLOY_BRANCH: android
       OS_NAME: linux
@@ -14,6 +16,7 @@ jobs:
       COVERS_URL: ${{ secrets.COVERS_URL }}
       FIELDS_URL: ${{ secrets.FIELDS_URL }}
       JKS_PASS: ${{ secrets.JKS_PASS }}
+      FORK_JKS_PASS: ${{ secrets.FORK_JKS_PASS }}
       PICS_URL: ${{ secrets.PICS_URL }}
       UPDATE_URL: ${{ secrets.UPDATE_URL }}
       USE_BUNDLED_FONT: 1
@@ -45,6 +48,14 @@ jobs:
       run: |
        ./gradlew assemble
        ./ci/sign-apk.sh EDOPro-release-base.apk
+    - name: Save the newly created fork signing key
+      if: ${{ hashFiles('.fork-keystore-created') != '' }}
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+        git add -f fork.jks
+        git commit -m "Add EDOPro Duo signing key (password is the FORK_JKS_PASS secret) [skip ci]"
+        git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:${{ github.ref_name }}
     - name: Deploy
       if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && env.DEPLOY_TOKEN != '' }}
       shell: bash
