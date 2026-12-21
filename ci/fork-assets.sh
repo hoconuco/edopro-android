@@ -15,7 +15,7 @@ git clone -q --depth 1 --recurse-submodules --shallow-submodules https://github.
 rsync -ar --exclude='.*' --exclude='*.sh' --exclude='script/.*' \
 	--exclude='expansions/.*' --exclude='expansions/ci' --exclude='expansions/*rerelease*' --exclude='expansions/README.md' \
 	--exclude='expansions/unofficial-fossil.cdb' --exclude='expansions/release.cdb' --exclude='script/pre-release' \
-	--exclude=textures/Backup --exclude=puzzles --exclude=fonts/NotoSansJP-Regular.otf \
+	--exclude=textures/Backup --exclude=puzzles \
 	Distribution/ $ASSETS
 
 curl --retry 5 --connect-timeout 30 --location -o WindBotIgnite-Resources.7z "$LIBWINDBOT_RESOURCES"
@@ -25,6 +25,12 @@ find $ASSETS \( -name '*.md' -o -name 'COPYING*' -o -name 'LICENSE*' \) -exec mv
 mkdir -p $ASSETS/deck
 rm -rf $ASSETS/config/languages/Thai
 sed -i 's/dpi_scale = .*/dpi_scale = 2.000000/' $ASSETS/config/system.conf
+
+# The game refuses to start without its text font (textfont in system.conf), so fail the build if it's missing.
+if [[ ! -s $ASSETS/fonts/NotoSansJP-Regular.otf ]]; then
+	echo "::error::fonts/NotoSansJP-Regular.otf is missing from the bundled game data"
+	exit 1
+fi
 
 rm -rf Distribution WindBotIgnite-Resources.7z
 ./ci/finalize-assets.sh
