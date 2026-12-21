@@ -14,10 +14,11 @@ jobs:
       DEPLOY_DIR: release
       DEPLOY_REPO: ${{ secrets.DEPLOY_REPO }}
       COVERS_URL: ${{ secrets.COVERS_URL }}
-      FIELDS_URL: ${{ secrets.FIELDS_URL }}
+      # Forks don't have the official image servers, so fall back to YGOPRODeck (each image is downloaded once and kept in pics/)
+      FIELDS_URL: ${{ secrets.FIELDS_URL || 'https://images.ygoprodeck.com/images/cards_cropped/{}.jpg' }}
       JKS_PASS: ${{ secrets.JKS_PASS }}
       FORK_JKS_PASS: ${{ secrets.FORK_JKS_PASS }}
-      PICS_URL: ${{ secrets.PICS_URL }}
+      PICS_URL: ${{ secrets.PICS_URL || 'https://images.ygoprodeck.com/images/cards/{}.jpg' }}
       UPDATE_URL: ${{ secrets.UPDATE_URL }}
       USE_BUNDLED_FONT: 1
     steps:
