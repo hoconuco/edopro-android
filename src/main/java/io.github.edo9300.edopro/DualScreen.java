@@ -219,6 +219,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	private final ArrayList<CardEntry> cardList = new ArrayList<>();
 	private final android.util.LruCache<Integer, Bitmap> thumbs = new android.util.LruCache<>(80);
 	private final java.util.HashSet<Integer> thumbsPending = new java.util.HashSet<>();
+	private final java.util.HashMap<Integer, Integer> thumbTries = new java.util.HashMap<>();
 
 	private CompanionPresentation presentation = null;
 	private boolean started = false;
@@ -689,10 +690,19 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	void cardImage(int code, byte[] image) {
 		final Bitmap bmp = image != null ? decode(image, 360) : null;
 		ui.post(() -> {
-			if (bmp != null)
+			if (bmp != null) {
 				thumbs.put(code, bmp);
-			else
-				thumbsPending.remove(code); // not downloaded yet: try again next time it's shown
+			} else {
+				// Still downloading: ask again in a moment (the game fetches it meanwhile)
+				final Integer tries = thumbTries.get(code);
+				final int n = tries == null ? 0 : tries;
+				if (n < 10) {
+					thumbTries.put(code, n + 1);
+					ui.postDelayed(() -> callNative(() -> EpNativeActivity.dualScreenRequestImage(code)), 1500);
+				} else {
+					thumbsPending.remove(code);
+				}
+			}
 			if (presentation != null)
 				presentation.refreshThumbs();
 		});
@@ -1601,6 +1611,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			text.setText(cardText);
 			if (changed)
 				textScroll.scrollTo(0, 0);
+			if (mode.equals("deck") && status != null) {
+				lastKey = null; // the add/remove strip shows the card's name
+				bindControls();
+			}
 			if (cardsDetail != null) {
 				cardsDetail.setText(cardsDetailOn && !cardName.isEmpty() ? cardName + " — " + cardText : "");
 				cardsDetail.setVisibility(cardsDetailOn && !cardName.isEmpty() ? View.VISIBLE : View.GONE);
@@ -1957,7 +1971,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			if (!building)
 				return;
 			final boolean editing = mode.equals("deck");
-			findSection.setVisibility(editing && tab == 0 ? View.VISIBLE : View.GONE);
+			// filters live with the results, the deck tools with the card view
+			findSection.setVisibility(editing && tab == 1 ? View.VISIBLE : View.GONE);
 			toolsSection.setVisibility(tab == 0 || !editing ? View.VISIBLE : View.GONE);
 			bindDeckChips(editing);
 			if (editing && tab != 0)
@@ -2011,6 +2026,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			if (cardState != null && mode.equals("deck")) {
 				final int inDeck = cardState.inMain + cardState.inExtra;
 				final var sb = new SpannableStringBuilder();
+				if (!cardName.isEmpty()) {
+					sb.append(cardName);
+					sb.setSpan(new StyleSpan(Typeface.BOLD), 0, sb.length(), 0);
+					sb.append("\n");
+				}
 				sb.append("In deck ");
 				final int s = sb.length();
 				sb.append(String.valueOf(inDeck + cardState.inSide)).append(" / ").append(String.valueOf(cardState.limit));
@@ -2159,6 +2179,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			if (b != null)
 				iv.setImageBitmap(b);
 			frame.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			final var loading = label(18, T.subtle);
+			loading.setTag("ph");
+			loading.setText("\u2026");
+			loading.setGravity(Gravity.CENTER);
+			loading.setVisibility(b == null ? View.VISIBLE : View.GONE);
+			frame.addView(loading, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 			if (count > 1) {
 				final var badge = label(12, T.onHighlight);
 				badge.setTypeface(Typeface.DEFAULT_BOLD);
@@ -2193,8 +2219,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					final ImageView iv = v.findViewWithTag("img");
 					if (iv != null && iv.getDrawable() == null) {
 						final Bitmap b = thumbs.get((Integer) v.getTag());
-						if (b != null)
+						if (b != null) {
 							iv.setImageBitmap(b);
+							final View ph = v.findViewWithTag("ph");
+							if (ph != null)
+								ph.setVisibility(View.GONE);
+						}
 					}
 				} else if (v instanceof ViewGroup) {
 					fillImages((ViewGroup) v);
