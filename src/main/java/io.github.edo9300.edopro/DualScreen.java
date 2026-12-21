@@ -675,10 +675,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	}
 
 	void padPressed(String which) {
-		ui.post(() -> {
-			if (presentation != null)
-				presentation.flash(nz(which));
-		});
+		// no on-screen feedback: the game screen already reacts to the press
 	}
 
 	void nextTab() {
@@ -901,6 +898,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private TextView cardsTitle, cardsDetail;
 		private FlowLayout cardsFlow;
 		private boolean cardsDetailOn = false;
+		private boolean pilesOpponent = false;
 
 		CompanionPresentation(Context outer, Display display) {
 			super(outer, display);
@@ -1049,9 +1047,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 			buildStatus(root);
 			buildDeckHeader(root);
+			buildPrompt(root); // right under the status bar, where the eye lands when looking down
 			buildContent(root);
 			buildActions(root);
-			buildPrompt(root);
 			buildDeckPanel(root);
 			buildBottomBar(root);
 
@@ -1352,14 +1350,15 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			promptBg.setStroke(dp(2), T.highlight);
 			promptPanel.setBackground(promptBg);
 			promptPanel.setPadding(dp(14), dp(10), dp(14), dp(12));
-			promptText = label(16, T.text);
+			promptText = label(19, T.text);
 			promptText.setTypeface(Typeface.DEFAULT_BOLD);
-			promptText.setMaxLines(4);
+			promptText.setLineSpacing(dp(2), 1f);
+			promptText.setMaxLines(8);
 			promptText.setEllipsize(TextUtils.TruncateAt.END);
 			promptPanel.addView(promptText);
 			promptFlow = new FlowLayout(getContext(), dp(8));
 			promptPanel.addView(promptFlow, matchWrap(dp(10)));
-			root.addView(promptPanel, matchWrap(dp(10)));
+			root.addView(promptPanel, matchWrap(dp(8)));
 		}
 
 		private void buildDeckPanel(LinearLayout root) {
@@ -1704,7 +1703,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			}
 
 			bindCards();
-			bindDuel(duel, phases, actions, asks, duelExtras);
+			// Priority mode: while the game asks something (a card choice or a yes/no), that gets
+			// the room and everything else steps aside until it's answered.
+			final boolean choosing = !cardList.isEmpty();
+			final boolean asking = choosing || !prompts.isEmpty();
+			bindDuel(duel, choosing, asking, phases, actions, asks, duelExtras);
 			bindPrompt(asks);
 			bindDeck(deck || side, deckTools);
 			bindMenu(menu);
@@ -1712,7 +1715,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			bindTabs();
 		}
 
-		private void bindDuel(boolean duel, List<Control> phases, List<Control> actions, List<Control> asks, List<Control> duelExtras) {
+		private void bindDuel(boolean duel, boolean choosing, boolean asking, List<Control> phases, List<Control> actions,
+							  List<Control> asks, List<Control> duelExtras) {
 			show(status, duel);
 			if (duel) {
 				statusSelf.setText(lpLine(nameSelf.isEmpty() ? "You" : nameSelf, lpSelf, T.lpSelf, false));
@@ -1721,7 +1725,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				phaseRow.removeAllViews();
 				for (Control c : phases)
 					phaseRow.addView(phasePill(c));
-				phaseRow.setVisibility(phases.isEmpty() ? View.GONE : View.VISIBLE);
+				phaseRow.setVisibility(phases.isEmpty() || choosing ? View.GONE : View.VISIBLE);
 			}
 			boolean hasPrimary = false;
 			for (Control c : asks)
@@ -1748,26 +1752,59 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			duelFlow.setVisibility(duelFlow.getChildCount() == 0 ? View.GONE : View.VISIBLE);
 			pilesFlow.removeAllViews();
 			if (duel) {
-				// Your piles open like tapping them on the field (Special Summon / Activate / List);
-				// the opponent's are view only (the game's F4-F8 hotkeys).
-				final String[] own = {"Extra Deck", "GY", "Banished", "Deck"};
-				final int[] ownLoc = {0x40, 0x10, 0x20, 0x01};
-				for (int i = 0; i < own.length; i++) {
-					final int loc = ownLoc[i];
-					pilesFlow.addView(button(own[i], 13, true, i == 0, true, null,
-							() -> callNative(() -> EpNativeActivity.dualScreenOpenPile(loc))));
+				// One row: whose cards, then which pile. Yours open like tapping the pile on the
+				// field (Special Summon / Activate / List); the opponent's are view only.
+				final var who = new LinearLayout(getContext());
+				who.setOrientation(LinearLayout.HORIZONTAL);
+				final var whoBg = new GradientDrawable();
+				whoBg.setCornerRadius(dp(12));
+				whoBg.setStroke(dp(1), T.btnEdge);
+				who.setBackground(whoBg);
+				who.setPadding(dp(2), dp(2), dp(2), dp(2));
+				for (int i = 0; i < 2; i++) {
+					final boolean opp = i == 1;
+					final var t = label(13, pilesOpponent == opp ? T.btnText : T.subtle);
+					t.setTypeface(Typeface.DEFAULT_BOLD);
+					t.setText(opp ? "Opponent" : "You");
+					t.setPadding(dp(12), dp(6), dp(12), dp(6));
+					if (pilesOpponent == opp) {
+						final var on = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{T.btnTop, T.btnBottom});
+						on.setCornerRadius(dp(10));
+						t.setBackground(on);
+					}
+					t.setOnClickListener(v -> {
+						pilesOpponent = opp;
+						lastKey = null;
+						bindControls();
+					});
+					who.addView(t);
 				}
-				final String[] opp = {"Materials", "Opp GY", "Opp Banished", "Opp Extra", "Opp Materials"};
-				final int[] oppKey = {3, 4, 5, 6, 7};
-				for (int i = 0; i < opp.length; i++) {
-					final int which = oppKey[i];
-					pilesFlow.addView(button(opp[i], 12, true, false, true, null,
-							() -> callNative(() -> EpNativeActivity.dualScreenPile(which))));
+				pilesFlow.addView(who);
+				if (!pilesOpponent) {
+					final String[] own = {"Extra Deck", "GY", "Banished", "Deck"};
+					final int[] ownLoc = {0x40, 0x10, 0x20, 0x01};
+					for (int i = 0; i < own.length; i++) {
+						final int loc = ownLoc[i];
+						pilesFlow.addView(button(own[i], 13, true, false, true, null,
+								() -> callNative(() -> EpNativeActivity.dualScreenOpenPile(loc))));
+					}
+					pilesFlow.addView(button("Materials", 13, true, false, true, null,
+							() -> callNative(() -> EpNativeActivity.dualScreenPile(3))));
+				} else {
+					final String[] opp = {"Extra Deck", "GY", "Banished", "Materials"};
+					final int[] oppKey = {6, 4, 5, 7};
+					for (int i = 0; i < opp.length; i++) {
+						final int which = oppKey[i];
+						pilesFlow.addView(button(opp[i], 13, true, false, true, null,
+								() -> callNative(() -> EpNativeActivity.dualScreenPile(which))));
+					}
 				}
 			}
-			pilesTitle.setVisibility(duel ? View.VISIBLE : View.GONE);
-			pilesFlow.setVisibility(duel ? View.VISIBLE : View.GONE);
-			show(actionsPanel, duel || !actions.isEmpty() || duelFlow.getChildCount() > 0);
+			// Card actions always show; piles and duel options wait while a question is open
+			pilesTitle.setVisibility(duel && !asking ? View.VISIBLE : View.GONE);
+			pilesFlow.setVisibility(duel && !asking ? View.VISIBLE : View.GONE);
+			duelFlow.setVisibility(duelFlow.getChildCount() > 0 && !asking ? View.VISIBLE : View.GONE);
+			show(actionsPanel, !actions.isEmpty() || (duel && !asking));
 		}
 
 		private void bindPrompt(List<Control> asks) {
@@ -1775,7 +1812,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			for (Control c : asks)
 				promptFlow.addView(button(c, 17, false));
 			promptText.setText(TextUtils.join("\n", prompts));
-			promptText.setVisibility(prompts.isEmpty() ? View.GONE : View.VISIBLE);
+			// with a card grid open its title already says what to pick
+			promptText.setVisibility(prompts.isEmpty() || !cardList.isEmpty() ? View.GONE : View.VISIBLE);
 			show(promptPanel, !asks.isEmpty() || !prompts.isEmpty());
 		}
 
