@@ -111,7 +111,7 @@ final class CrashReport {
 	}
 
 	static String header() {
-		return "EDOPro Duo " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")\n"
+		return "EDOPro DS " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")\n"
 				+ "Device: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
 				+ ", Android " + android.os.Build.VERSION.RELEASE + " (API " + android.os.Build.VERSION.SDK_INT + ")\n"
 				+ "ABIs: " + (android.os.Build.VERSION.SDK_INT >= 21
@@ -169,18 +169,18 @@ final class CrashReport {
 	private static void show(Activity activity, String report, Runnable continueLaunch) {
 		final var preview = report.length() > 3000 ? "…" + report.substring(report.length() - 3000) : report;
 		new AlertDialog.Builder(activity)
-				.setTitle("EDOPro Duo closed unexpectedly last time")
+				.setTitle("EDOPro DS closed unexpectedly last time")
 				.setMessage("A copy was also saved in your Download folder. Copy this report and paste it to whoever is helping you.\n\n" + preview)
 				.setCancelable(false)
 				.setPositiveButton("Copy report", (d, w) -> {
 					final var cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-					cm.setPrimaryClip(ClipData.newPlainText("EDOPro Duo crash report", report));
+					cm.setPrimaryClip(ClipData.newPlainText("EDOPro DS crash report", report));
 					Toast.makeText(activity, "Crash report copied", Toast.LENGTH_SHORT).show();
 					continueLaunch.run();
 				})
 				.setNeutralButton("Share", (d, w) -> {
 					final var send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-							.putExtra(Intent.EXTRA_SUBJECT, "EDOPro Duo crash report")
+							.putExtra(Intent.EXTRA_SUBJECT, "EDOPro DS crash report")
 							.putExtra(Intent.EXTRA_TEXT, report);
 					activity.startActivity(Intent.createChooser(send, "Share crash report"));
 					continueLaunch.run();

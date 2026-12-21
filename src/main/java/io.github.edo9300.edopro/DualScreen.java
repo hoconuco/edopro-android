@@ -1209,7 +1209,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			home.setPadding(0, dp(8), 0, dp(8));
 			final var title = label(30, T.highlight);
 			title.setTypeface(Typeface.DEFAULT_BOLD);
-			title.setText("EDOPro Duo");
+			title.setText("EDOPro DS");
 			title.setGravity(Gravity.CENTER);
 			title.setShadowLayer(dp(6), 0, 0, T.glowA);
 			home.addView(title);

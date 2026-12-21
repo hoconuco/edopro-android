@@ -22,7 +22,7 @@ import java.util.Locale;
  * WindBot/Mono runtime provider) and before any activity, so it also works when the app
  * dies before showing anything. It asks Android why the previous run of this app ended
  * (ApplicationExitInfo, Android 11+) and, if it was a crash, writes a report to
- * Download/EDOPro-Duo-crash-*.txt and to the app's files dir (shown by CrashReport).
+ * Download/EDOPro-DS-crash-*.txt and to the app's files dir (shown by CrashReport).
  */
 public class EdoproApp extends Application {
 	private static final String TAG = "EDOProCrash";
@@ -213,7 +213,7 @@ public class EdoproApp extends Application {
 		try {
 			final var values = new ContentValues();
 			final var stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-			values.put(MediaStore.MediaColumns.DISPLAY_NAME, "EDOPro-Duo-crash-" + stamp + ".txt");
+			values.put(MediaStore.MediaColumns.DISPLAY_NAME, "EDOPro-DS-crash-" + stamp + ".txt");
 			values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
 			values.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/");
 			final var resolver = ctx.getContentResolver();
