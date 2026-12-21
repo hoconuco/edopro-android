@@ -43,7 +43,7 @@ jobs:
        ./gradlew assemble
        ./ci/sign-apk.sh EDOPro-release-base.apk
     - name: Deploy
-      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+      if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && env.DEPLOY_TOKEN != '' }}
       shell: bash
       run: ./ci/deploy.sh
     - name: Upload artifacts

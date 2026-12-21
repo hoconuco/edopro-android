@@ -46,6 +46,8 @@ public class EpNativeActivity extends NativeActivity {
 
 	private StorageOperations storage;
 
+	private DualScreen dualScreen = null;
+
 	static {
 		//on 4.2 libraries aren't properly loaded automatically
 		//https://stackoverflow.com/questions/28806373/android-4-2-ndk-library-loading-crash-load-librarylinker-cpp750-soinfo-l/28817942
@@ -79,6 +81,22 @@ public class EpNativeActivity extends NativeActivity {
 		filter.addAction("SHARE_FILE");
 		LocalBroadcastManager.getInstance(this).registerReceiver(myReceiver, filter);
 		getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+		if (DualScreen.isSupported())
+			dualScreen = new DualScreen(this);
+	}
+
+	@Override
+	protected void onStart() {
+		super.onStart();
+		if (dualScreen != null)
+			dualScreen.onStart();
+	}
+
+	@Override
+	protected void onStop() {
+		if (dualScreen != null)
+			dualScreen.onStop();
+		super.onStop();
 	}
 
 	@Override
@@ -411,6 +429,44 @@ public class EpNativeActivity extends NativeActivity {
 	@RequiresApi(Build.VERSION_CODES.R)
 	public String[] listFolderUri(String uriString) {
 		return storage.listFolderUri(uriString);
+	}
+
+	/* Dual screen companion: called from native code (porting_android.cpp), any thread. */
+
+	@SuppressWarnings("unused")
+	public void dualScreenShowCard(int code, String name, String info, String data, String setName, String passcode, String text, byte[] image) {
+		if (dualScreen != null)
+			dualScreen.showCard(code, name, info, data, setName, passcode, text, image);
+	}
+
+	@SuppressWarnings("unused")
+	public void dualScreenClearCard() {
+		if (dualScreen != null)
+			dualScreen.clearCard();
+	}
+
+	@SuppressWarnings("unused")
+	public void dualScreenAddLog(String line) {
+		if (dualScreen != null)
+			dualScreen.addLog(line);
+	}
+
+	@SuppressWarnings("unused")
+	public void dualScreenClearLog() {
+		if (dualScreen != null)
+			dualScreen.clearLog();
+	}
+
+	@SuppressWarnings("unused")
+	public void dualScreenAddChat(String line) {
+		if (dualScreen != null)
+			dualScreen.addChat(line);
+	}
+
+	@SuppressWarnings("unused")
+	public void dualScreenClearChat() {
+		if (dualScreen != null)
+			dualScreen.clearChat();
 	}
 
 	@Override
