@@ -15,6 +15,7 @@
 
 	<application
 		android:name=".EdoproApp"
+		android:allowNativeHeapPointerTagging="false"
 		android:allowBackup="false"
 		android:appCategory="game"
 		android:icon="@mipmap/ic_launcher"
