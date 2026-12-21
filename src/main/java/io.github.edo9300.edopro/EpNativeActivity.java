@@ -49,6 +49,10 @@ public class EpNativeActivity extends NativeActivity {
 
 	public static native void dualScreenSearch();
 
+	public static native void dualScreenSetNintendoLayout(boolean nintendo);
+
+	public static native void dualScreenTogglePanel();
+
 	private boolean use_windbot;
 
 	private StorageOperations storage;
@@ -486,6 +490,12 @@ public class EpNativeActivity extends NativeActivity {
 	public void dualScreenController(boolean active) {
 		if (dualScreen != null)
 			dualScreen.setController(active);
+	}
+
+	@SuppressWarnings("unused")
+	public void dualScreenPadPressed(String which) {
+		if (dualScreen != null)
+			dualScreen.padPressed(which);
 	}
 
 	@SuppressWarnings("unused")

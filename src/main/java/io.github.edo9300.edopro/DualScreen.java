@@ -114,6 +114,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	private final ArrayList<String> prompts = new ArrayList<>();
 	private final ArrayList<Control> controls = new ArrayList<>();
 	private boolean controller = false;
+	private boolean panelShown = false;
+	private byte[] cardImageBytes = null;
+	private final android.content.SharedPreferences prefs;
 
 	private CompanionPresentation presentation = null;
 	private boolean started = false;
@@ -125,6 +128,22 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	DualScreen(Activity activity) {
 		this.activity = activity;
 		this.displayManager = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
+		this.prefs = activity.getSharedPreferences("dual_screen", Context.MODE_PRIVATE);
+	}
+
+	/** Face buttons printed Nintendo style (A right, B bottom), like the Retroid/AYN handhelds. */
+	private boolean nintendoLayout() {
+		final String maker = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL).toLowerCase(java.util.Locale.ROOT);
+		final boolean guess = maker.contains("retroid") || maker.contains("moorechip") || maker.contains("ayn");
+		return prefs.getBoolean("nintendo_layout", guess);
+	}
+
+	private void setNintendoLayout(boolean nintendo) {
+		prefs.edit().putBoolean("nintendo_layout", nintendo).apply();
+		try {
+			EpNativeActivity.dualScreenSetNintendoLayout(nintendo);
+		} catch (UnsatisfiedLinkError ignored) {
+		}
 	}
 
 	/* ---------------- lifecycle (UI thread) ---------------- */
@@ -210,6 +229,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			presentation = new CompanionPresentation(activity, target);
 			presentation.show();
 			setNativeActive(true);
+			setNintendoLayout(nintendoLayout());
 			Log.i(TAG, "Showing companion screen on display " + target.getDisplayId() + " (" + target.getName() + ")");
 		} catch (RuntimeException e) {
 			Log.w(TAG, "Couldn't show companion screen: " + e.getMessage());
@@ -254,8 +274,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		ui.post(() -> {
 			// Same card re-sent without a picture (still downloading): keep what we have.
 			final boolean changed = code != cardCode;
-			if (bmp != null || changed)
+			if (bmp != null || changed) {
 				cardImage = bmp;
+				cardImageBytes = bmp != null ? image : null;
+			}
 			cardCode = code;
 			cardName = nz(name);
 			cardInfo = nz(info);
@@ -273,6 +295,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			cardCode = 0;
 			cardName = cardInfo = cardData = cardSet = cardPasscode = cardText = "";
 			cardImage = null;
+			cardImageBytes = null;
 			if (presentation != null)
 				presentation.bindCard(true);
 		});
@@ -318,6 +341,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final var newControls = new ArrayList<Control>();
 		final var newPrompts = new ArrayList<String>();
 		String newMode = "menu";
+		boolean newPanel = false;
 		int lp0 = 0, lp1 = 0, t = 0;
 		String n0 = "", n1 = "";
 		for (String line : nz(snapshot).split("\n")) {
@@ -326,6 +350,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				switch (f[0]) {
 					case "mode":
 						newMode = f[1];
+						break;
+					case "panel":
+						newPanel = f[1].equals("1");
 						break;
 					case "status":
 						lp0 = Integer.parseInt(f[1]);
@@ -356,9 +383,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			}
 		}
 		final String fMode = newMode, fn0 = n0, fn1 = n1;
+		final boolean fPanel = newPanel;
 		final int flp0 = lp0, flp1 = lp1, ft = t;
 		ui.post(() -> {
 			mode = fMode;
+			panelShown = fPanel;
 			lpSelf = flp0;
 			lpOpp = flp1;
 			turn = ft;
@@ -378,6 +407,13 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			controller = active;
 			if (presentation != null)
 				presentation.bindControls();
+		});
+	}
+
+	void padPressed(String which) {
+		ui.post(() -> {
+			if (presentation != null)
+				presentation.flash(nz(which));
 		});
 	}
 
@@ -514,6 +550,52 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private LinearLayout phaseRow;
 		private final TextView[] tabs = new TextView[3];
 		private String lastControlsKey = null;
+		private TextView flashView;
+		private FrameLayout viewer;
+		private ImageView viewerImage;
+		private Bitmap viewerBitmap;
+
+		void openViewer() {
+			final byte[] data = cardImageBytes;
+			if (data == null)
+				return;
+			final Bitmap full = decode(data, 4096); // the downloaded file at its own resolution
+			if (full == null)
+				return;
+			viewerBitmap = full;
+			viewerImage.setImageBitmap(full);
+			viewer.setVisibility(View.VISIBLE);
+			viewer.setAlpha(0f);
+			viewerImage.setScaleX(0.9f);
+			viewerImage.setScaleY(0.9f);
+			viewer.animate().alpha(1f).setDuration(150).start();
+			viewerImage.animate().scaleX(1f).scaleY(1f).setDuration(180).start();
+		}
+
+		void closeViewer() {
+			viewer.animate().alpha(0f).setDuration(120).withEndAction(() -> {
+				viewer.setVisibility(View.GONE);
+				viewerImage.setImageBitmap(null);
+				viewerBitmap = null;
+			}).start();
+		}
+
+		/** Briefly shows which controller button the game received. */
+		void flash(String which) {
+			if (flashView == null)
+				return;
+			final var g = glyph(which);
+			flashView.setText(which);
+			flashView.setTextSize(TypedValue.COMPLEX_UNIT_SP, which.length() > 1 ? 16 : 40);
+			flashView.setBackground(g.getBackground());
+			flashView.animate().cancel();
+			flashView.setVisibility(View.VISIBLE);
+			flashView.setAlpha(0.95f);
+			flashView.setScaleX(1f);
+			flashView.setScaleY(1f);
+			flashView.animate().alpha(0f).scaleX(1.4f).scaleY(1.4f).setStartDelay(150).setDuration(350)
+					.withEndAction(() -> flashView.setVisibility(View.GONE)).start();
+		}
 
 		CompanionPresentation(Context outer, Display display) {
 			super(outer, display);
@@ -800,7 +882,32 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			bottom.addView(legend, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 			root.addView(bottom, matchWrap(pad));
 
-			setContentView(root);
+			final var frame = new FrameLayout(getContext());
+			frame.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			flashView = label(40, Color.WHITE);
+			flashView.setTypeface(Typeface.DEFAULT_BOLD);
+			flashView.setGravity(Gravity.CENTER);
+			flashView.setVisibility(View.GONE);
+			final var flashLp = new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER);
+			frame.addView(flashView, flashLp);
+			viewer = new FrameLayout(getContext());
+			viewer.setBackgroundColor(Color.argb(235, 5, 3, 14));
+			viewer.setVisibility(View.GONE);
+			viewerImage = new ImageView(getContext());
+			viewerImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+			viewer.addView(viewerImage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			final var hint = label(13, SUBTLE);
+			hint.setText("Tap to close");
+			viewer.addView(hint, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+			viewer.setPadding(pad, pad, pad, pad);
+			viewer.setOnClickListener(v -> closeViewer());
+			frame.addView(viewer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			// Long press the art for the full resolution picture
+			image.setOnLongClickListener(v -> {
+				openViewer();
+				return true;
+			});
+			setContentView(frame);
 			bindCard(true);
 			bindLists();
 			bindTabs();
@@ -876,7 +983,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			if (status == null)
 				return;
 			// Rebuild only when something visible changed (snapshots repeat a lot).
-			final var key = new StringBuilder(mode).append('|').append(controller).append('|')
+			final var key = new StringBuilder(mode).append('|').append(controller).append('|').append(panelShown).append('|')
 					.append(lpSelf).append('|').append(lpOpp).append('|').append(turn).append('|')
 					.append(nameSelf).append('|').append(nameOpp).append('|').append(prompts);
 			for (Control c : controls)
@@ -912,16 +1019,41 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			}
 
 			/* actions + chain options */
+			boolean hasPrimary = false;
+			for (Control c : asks)
+				if (c.role == R_PRIMARY && c.has(F_ENABLED))
+					hasPrimary = true;
 			actionsFlow.removeAllViews();
-			for (Control c : actions)
+			boolean first = true;
+			for (Control c : actions) {
+				// Y does the first action when nothing else is waiting for confirmation
+				if (first && !hasPrimary && c.has(F_ENABLED)) {
+					c.role = R_PRIMARY;
+					first = false;
+				}
 				actionsFlow.addView(button(c, 16, false));
+			}
 			duelFlow.removeAllViews();
 			for (Control c : duelExtras)
 				duelFlow.addView(button(c, 13, true));
+			if (duel) {
+				final var panel = new Control();
+				panel.label = "\u2699 Game panel";
+				panel.flags = F_ENABLED | F_TOGGLE | (panelShown ? F_PRESSED : 0);
+				panel.index = -1;
+				final View b = button(panel, 13, true);
+				b.setOnClickListener(v -> {
+					try {
+						EpNativeActivity.dualScreenTogglePanel();
+					} catch (UnsatisfiedLinkError ignored) {
+					}
+				});
+				duelFlow.addView(b);
+			}
 			actionsTitle.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
 			actionsFlow.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
-			duelFlow.setVisibility(duelExtras.isEmpty() ? View.GONE : View.VISIBLE);
-			show(actionsPanel, !actions.isEmpty() || !duelExtras.isEmpty());
+			duelFlow.setVisibility(duelFlow.getChildCount() == 0 ? View.GONE : View.VISIBLE);
+			show(actionsPanel, !actions.isEmpty() || duelFlow.getChildCount() > 0);
 
 			/* prompt */
 			promptFlow.removeAllViews();
@@ -959,6 +1091,23 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				addLegend("B", "Back");
 				addLegend("\u271A", "Cursor");
 				addLegend("SELECT", "Tabs");
+				final boolean nin = nintendoLayout();
+				final var chip = label(12, TEXT);
+				chip.setText(nin ? "Layout: Nintendo" : "Layout: Xbox");
+				chip.setPadding(dp(10), dp(4), dp(10), dp(4));
+				final var bg = new GradientDrawable();
+				bg.setCornerRadius(dp(10));
+				bg.setStroke(dp(1), BTN_EDGE);
+				chip.setBackground(bg);
+				final var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+				lp.leftMargin = dp(12);
+				chip.setLayoutParams(lp);
+				chip.setOnClickListener(v -> {
+					setNintendoLayout(!nin);
+					lastControlsKey = null;
+					bindControls();
+				});
+				legend.addView(chip);
 			}
 		}
 
