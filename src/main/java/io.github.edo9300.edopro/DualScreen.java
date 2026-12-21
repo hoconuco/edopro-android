@@ -109,7 +109,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 	private static final Theme[] THEMES = {
 			new Theme("obsidian", "Obsidian Gold",
-					Color.rgb(20, 17, 10), Color.rgb(3, 3, 2), Color.argb(54, 212, 175, 55),
+					Color.rgb(20, 17, 10), Color.BLACK, Color.argb(54, 212, 175, 55),
 					Color.argb(70, 212, 160, 40), Color.argb(55, 255, 210, 90),
 					Color.argb(225, 14, 12, 8), Color.argb(170, 212, 175, 55),
 					Color.rgb(247, 241, 225), Color.rgb(184, 169, 127), Color.rgb(233, 196, 106),
@@ -117,7 +117,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					Color.rgb(64, 52, 22), Color.rgb(26, 21, 9), Color.rgb(92, 72, 18), Color.rgb(212, 175, 55),
 					Color.rgb(255, 231, 163), Color.rgb(120, 200, 255), Color.rgb(255, 120, 120)),
 			new Theme("ignis", "Ignis Purple",
-					Color.rgb(22, 14, 46), Color.rgb(8, 6, 20), Color.argb(46, 140, 110, 255),
+					Color.rgb(22, 14, 46), Color.BLACK, Color.argb(46, 140, 110, 255),
 					Color.argb(80, 124, 58, 237), Color.argb(70, 255, 120, 40),
 					Color.argb(215, 22, 17, 48), Color.argb(160, 124, 92, 246),
 					Color.rgb(242, 239, 255), Color.rgb(168, 160, 205), Color.rgb(196, 160, 255),
@@ -125,7 +125,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					Color.rgb(139, 92, 246), Color.rgb(91, 33, 182), Color.rgb(67, 26, 140), Color.rgb(196, 170, 255),
 					Color.WHITE, Color.rgb(96, 205, 255), Color.rgb(255, 120, 140)),
 			new Theme("abyss", "Abyss Blue",
-					Color.rgb(6, 22, 38), Color.rgb(2, 6, 14), Color.argb(50, 80, 200, 255),
+					Color.rgb(6, 22, 38), Color.BLACK, Color.argb(50, 80, 200, 255),
 					Color.argb(70, 30, 140, 255), Color.argb(50, 0, 255, 200),
 					Color.argb(220, 8, 20, 34), Color.argb(160, 64, 170, 255),
 					Color.rgb(230, 244, 255), Color.rgb(140, 170, 200), Color.rgb(110, 200, 255),
@@ -133,7 +133,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					Color.rgb(30, 110, 190), Color.rgb(12, 52, 110), Color.rgb(10, 40, 80), Color.rgb(120, 200, 255),
 					Color.WHITE, Color.rgb(110, 220, 255), Color.rgb(255, 130, 130)),
 			new Theme("crimson", "Crimson Night",
-					Color.rgb(34, 6, 10), Color.rgb(8, 2, 3), Color.argb(50, 255, 70, 80),
+					Color.rgb(34, 6, 10), Color.BLACK, Color.argb(50, 255, 70, 80),
 					Color.argb(80, 220, 30, 50), Color.argb(50, 255, 140, 60),
 					Color.argb(220, 26, 8, 12), Color.argb(170, 220, 60, 70),
 					Color.rgb(255, 238, 238), Color.rgb(200, 150, 150), Color.rgb(255, 140, 140),
@@ -233,6 +233,50 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		// Rebuild the screen with the new colours
 		dismiss();
 		updatePresentation();
+		applyGameBackground();
+	}
+
+	private boolean matchGameBackground() {
+		return prefs.getBoolean("match_game_bg", true);
+	}
+
+	private void setMatchGameBackground(boolean match) {
+		prefs.edit().putBoolean("match_game_bg", match).apply();
+		applyGameBackground();
+	}
+
+	private boolean backgroundSent = false;
+	private volatile int backgroundGeneration = 0;
+
+	/** Paints the same hex backdrop for the game screen (or restores the game's own). */
+	private void applyGameBackground() {
+		backgroundSent = true;
+		final int generation = ++backgroundGeneration;
+		final Theme theme = T;
+		final boolean match = matchGameBackground();
+		final var size = new android.graphics.Point();
+		activity.getWindowManager().getDefaultDisplay().getRealSize(size);
+		final int w = Math.max(size.x, size.y), h = Math.min(size.x, size.y); // the game runs in landscape
+		final float hex = activity.getResources().getDisplayMetrics().density * 40;
+		new Thread(() -> {
+			int[] pixels = null;
+			if (match && w > 0 && h > 0) {
+				try {
+					final var bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+					final var bg = new HexBackground(theme, hex);
+					bg.paint(new Canvas(bmp), w, h);
+					pixels = new int[w * h];
+					bmp.getPixels(pixels, 0, w, 0, 0, w, h);
+					bmp.recycle();
+				} catch (OutOfMemoryError e) {
+					pixels = null;
+				}
+			}
+			if (generation != backgroundGeneration)
+				return; // a newer request superseded this one
+			final int[] fp = pixels;
+			callNative(() -> EpNativeActivity.dualScreenSetBackground(fp, fp != null ? w : 0, fp != null ? h : 0));
+		}, "dual-screen-background").start();
 	}
 
 	/** Face buttons printed Nintendo style (A right, B bottom), like the Retroid/AYN handhelds. */
@@ -568,6 +612,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final CardState fCard = newCardState;
 		final String fListKind = listKind, fListTitle = listTitle;
 		ui.post(() -> {
+			if (!backgroundSent)
+				applyGameBackground();
 			if (!fMode.equals(mode))
 				tab = 0; // each mode opens on its first tab
 			mode = fMode;
@@ -1200,7 +1246,46 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 		private void buildThemes() {
 			themesList.removeAllViews();
-			themesList.addView(heading("Second screen theme"));
+			themesList.addView(heading("Theme"));
+			final boolean match = matchGameBackground();
+			final var matchRow = new LinearLayout(getContext());
+			matchRow.setOrientation(LinearLayout.HORIZONTAL);
+			matchRow.setGravity(Gravity.CENTER_VERTICAL);
+			matchRow.setPadding(dp(12), dp(10), dp(12), dp(10));
+			final var mbg = new GradientDrawable();
+			mbg.setCornerRadius(dp(12));
+			mbg.setColor(T.panel);
+			mbg.setStroke(dp(1), T.border);
+			matchRow.setBackground(mbg);
+			final var mcol = new LinearLayout(getContext());
+			mcol.setOrientation(LinearLayout.VERTICAL);
+			final var mt = label(16, T.text);
+			mt.setTypeface(Typeface.DEFAULT_BOLD);
+			mt.setText("Use on the game screen too");
+			mcol.addView(mt);
+			final var ms = label(12, T.subtle);
+			ms.setText("Same hex background on both screens; dark, AMOLED-friendly gradients");
+			mcol.addView(ms);
+			matchRow.addView(mcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			// a small pill switch
+			final var sw = new FrameLayout(getContext());
+			final var track = new GradientDrawable();
+			track.setCornerRadius(dp(14));
+			track.setColor(match ? T.highlight : Color.argb(70, 255, 255, 255));
+			sw.setBackground(track);
+			final var knob = new View(getContext());
+			final var kb = new GradientDrawable();
+			kb.setShape(GradientDrawable.OVAL);
+			kb.setColor(match ? T.onHighlight : Color.WHITE);
+			knob.setBackground(kb);
+			sw.addView(knob, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER_VERTICAL | (match ? Gravity.END : Gravity.START)));
+			sw.setPadding(dp(3), dp(3), dp(3), dp(3));
+			matchRow.addView(sw, new LinearLayout.LayoutParams(dp(52), dp(28)));
+			matchRow.setOnClickListener(v -> {
+				setMatchGameBackground(!match);
+				buildThemes();
+			});
+			themesList.addView(matchRow, matchWrap(dp(8)));
 			for (Theme theme : THEMES) {
 				final var row = new LinearLayout(getContext());
 				row.setOrientation(LinearLayout.HORIZONTAL);
