@@ -527,6 +527,12 @@ public class EpNativeActivity extends NativeActivity {
 			dualScreen.cardImage(code, image);
 	}
 
+	/** Back button, asked by the game first: true when the second screen handled it. */
+	@SuppressWarnings("unused")
+	public boolean dualScreenBack() {
+		return dualScreen != null && dualScreen.back();
+	}
+
 	@SuppressWarnings("unused")
 	public void dualScreenKeyboardHint(int flags) {
 		if (dualScreen != null)

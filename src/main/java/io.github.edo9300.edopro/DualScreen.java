@@ -819,6 +819,31 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	}
 
 	private volatile int keyboardFlags = 0;
+	// read by the game thread when Back is pressed (see back())
+	private volatile boolean viewerOpen = false, pickerOpen = false, confirmOpen = false, dirtyEditing = false;
+
+	/** Back button: close what this screen has open, or guard unsaved deck edits. */
+	boolean back() {
+		if (presentation == null)
+			return false;
+		if (viewerOpen) {
+			ui.post(() -> presentation.closeViewer());
+			return true;
+		}
+		if (confirmOpen) {
+			ui.post(() -> presentation.cancelConfirm());
+			return true;
+		}
+		if (pickerOpen) {
+			ui.post(() -> presentation.closePicker());
+			return true;
+		}
+		if (dirtyEditing) {
+			ui.post(() -> presentation.confirmExit());
+			return true;
+		}
+		return false;
+	}
 
 	void keyboardHint(int flags) {
 		keyboardFlags = flags;
@@ -1068,6 +1093,38 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private int viewerWanted = 0; // card asked for with a long press, shown when its data arrives
 		private String lastKey = null;
 		private int pendingDeck = -1; // deck the user tapped while having unsaved changes
+		private boolean pendingExit = false; // Back pressed in the deck editor with unsaved changes
+		private TextView toast;
+
+		void cancelConfirm() {
+			pendingDeck = -1;
+			pendingExit = false;
+			lastKey = null;
+			bindControls();
+		}
+
+		void closePicker() {
+			pickerKind = 0;
+			lastKey = null;
+			bindControls();
+		}
+
+		void confirmExit() {
+			pendingExit = true;
+			lastKey = null;
+			bindControls();
+		}
+
+		void showToast(String text) {
+			if (toast == null)
+				return;
+			toast.setText(text);
+			toast.animate().cancel();
+			toast.setVisibility(View.VISIBLE);
+			toast.setAlpha(1f);
+			toast.animate().alpha(0f).setStartDelay(1400).setDuration(400)
+					.withEndAction(() -> toast.setVisibility(View.GONE)).start();
+		}
 		// card lists (searches, materials, Extra Deck, piles)
 		private LinearLayout cardsPanel;
 		private TextView cardsTitle, cardsDetail;
@@ -1137,6 +1194,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					kbCommand(cmd.substring(3));
 					break;
 				default:
+					if (cmd.startsWith("toast:")) {
+						showToast(cmd.substring(6));
+						return;
+					}
 					if (cmd.startsWith("scroll ")) {
 						try {
 							scrollContent(Integer.parseInt(cmd.substring(7)));
@@ -2168,6 +2229,16 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			flashView.setGravity(Gravity.CENTER);
 			flashView.setVisibility(View.GONE);
 			frame.addView(flashView, new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
+			toast = label(15, T.onHighlight);
+			toast.setTypeface(Typeface.DEFAULT_BOLD);
+			toast.setPadding(dp(14), dp(8), dp(14), dp(8));
+			final var tb = new GradientDrawable();
+			tb.setColor(T.highlight);
+			tb.setCornerRadius(dp(3));
+			toast.setBackground(tb);
+			toast.setVisibility(View.GONE);
+			frame.addView(toast, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+					ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 			// full view: the picture at its own resolution on the left, the whole text on the right
 			viewer = new FrameLayout(getContext());
 			viewer.setBackgroundColor(Color.argb(245, 0, 0, 0));
@@ -2234,6 +2305,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			viewerScroll.scrollTo(0, 0);
 			if (viewer.getVisibility() == View.VISIBLE)
 				return;
+			viewerOpen = true;
 			viewer.setVisibility(View.VISIBLE);
 			viewer.setAlpha(0f);
 			viewerImage.setScaleX(0.9f);
@@ -2258,6 +2330,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}
 
 		void closeViewer() {
+			viewerOpen = false;
 			viewer.animate().alpha(0f).setDuration(120).withEndAction(() -> {
 				viewer.setVisibility(View.GONE);
 				viewerImage.setImageBitmap(null);
@@ -2499,7 +2572,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			// Rebuild only when something visible changed (snapshots repeat a lot).
 			final var key = new StringBuilder(mode).append('|').append(controller).append('|').append(panelShown)
 					.append('|').append(lpSelf).append('|').append(lpOpp).append('|').append(turn).append('|')
-					.append(nameSelf).append('|').append(nameOpp).append('|').append(prompts).append('|').append(pendingDeck);
+					.append(nameSelf).append('|').append(nameOpp).append('|').append(prompts).append('|').append(pendingDeck).append(pendingExit);
 			for (Control c : controls)
 				key.append('|').append(c.index).append(',').append(c.role).append(',').append(c.flags).append(',').append(c.label);
 			for (List<Item> l : java.util.Arrays.asList(decks, banlists, cardTypes))
@@ -2519,6 +2592,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			if (cardState != null)
 				key.append("|C").append(cardState.code).append(',').append(cardState.inMain + cardState.inExtra)
 						.append(',').append(cardState.inSide).append(',').append(cardState.limit).append(cardState.canAdd);
+			pickerOpen = pickerKind != 0;
+			confirmOpen = pendingDeck >= 0 || pendingExit;
+			dirtyEditing = mode.equals("deck") && deckInfo != null && deckInfo.dirty;
+			if (!mode.equals("deck"))
+				pendingExit = false;
 			if (key.toString().equals(lastKey))
 				return;
 			lastKey = key.toString();
@@ -2711,7 +2789,29 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			}
 			// Switching decks with unsaved edits silently drops them in the game: ask first
 			confirmRow.removeAllViews();
-			if (pendingDeck >= 0) {
+			if (pendingExit) {
+				confirmText.setText("Unsaved changes will be lost. Exit anyway?");
+				confirmRow.addView(confirmText, matchWrap(dp(6)));
+				final var buttons = new FlowLayout(getContext(), dp(8));
+				Control save = null, exit = null;
+				for (Control c : tools) {
+					if (c.role == R_SAVE) save = c;
+					if (c.role == R_EXIT) exit = c;
+				}
+				final Control fs = save, fe = exit;
+				buttons.addView(button("Save & exit", 14, true, true, fs != null && fe != null, null, () -> {
+					// queued in order: the save finishes before the editor closes
+					click(fs.index);
+					click(fe.index);
+					cancelConfirm();
+				}));
+				buttons.addView(button("Exit", 14, true, false, fe != null, null, () -> {
+					click(fe.index);
+					cancelConfirm();
+				}));
+				buttons.addView(button("Cancel", 14, true, false, true, null, this::cancelConfirm));
+				confirmRow.addView(buttons, matchWrap(dp(6)));
+			} else if (pendingDeck >= 0) {
 				confirmText.setText("Unsaved changes will be lost. Switch deck anyway?");
 				confirmRow.addView(confirmText, matchWrap(dp(6)));
 				final var buttons = new FlowLayout(getContext(), dp(8));
@@ -2737,7 +2837,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				}));
 				confirmRow.addView(buttons, matchWrap(dp(6)));
 			}
-			confirmRow.setVisibility(pendingDeck >= 0 ? View.VISIBLE : View.GONE);
+			confirmRow.setVisibility(pendingDeck >= 0 || pendingExit ? View.VISIBLE : View.GONE);
 
 			/* shown card: copies in deck + add/remove */
 			cardFlow.removeAllViews();
@@ -2820,7 +2920,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			}
 			if (exit != null) {
 				final Control ex = exit;
-				deckFlow.addView(button("\u2190 " + ex.label, 13, true, false, ex.has(F_ENABLED), null, () -> click(ex.index)));
+				deckFlow.addView(button("\u2190 " + ex.label, 13, true, false, ex.has(F_ENABLED), null, () -> {
+					if (deckInfo != null && deckInfo.dirty)
+						confirmExit(); // the game would drop unsaved edits without asking
+					else
+						click(ex.index);
+				}));
 			}
 			filterFlow.setVisibility(filterFlow.getChildCount() == 0 ? View.GONE : View.VISIBLE);
 		}
