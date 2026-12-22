@@ -24,15 +24,29 @@ public class TextEntry {
 			return false;
 		});
 
+		// the keyboard's own Done/Send key confirms too, not only a hardware Enter
+		mTextInputWidget.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+		mTextInputWidget.setOnEditorActionListener((view, actionId, event) -> {
+			pushResult(mTextInputWidget.getText().toString(), true);
+			return true;
+		});
+
 		mTextInputDialog = new AlertDialog.Builder(context)
 				.setView(mTextInputWidget)
+				.setPositiveButton(android.R.string.ok, (dialog, which) -> pushResult(mTextInputWidget.getText().toString(), true))
 				.setOnCancelListener(dialog -> pushResult(mTextInputWidget.getText().toString(), false))
 				.create();
 
 		mTextInputDialog.show();
 	}
 
+	private boolean done = false;
+
 	private void pushResult(String text, boolean isenter) {
+		// Enter can arrive both as a key and as the keyboard's action: answer once
+		if (done)
+			return;
+		done = true;
 		EpNativeActivity.putMessageBoxResult(text, isenter);
 		mTextInputDialog.dismiss();
 	}

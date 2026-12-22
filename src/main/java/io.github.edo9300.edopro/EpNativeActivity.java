@@ -67,7 +67,9 @@ public class EpNativeActivity extends NativeActivity {
 
 	public static native void dualScreenRequestImage(int code);
 
-	public static native void dualScreenSetBackground(int[] pixels, int width, int height);
+	public static native void dualScreenSetBackground(int[] pixels, int width, int height, boolean menu);
+
+	public static native void dualScreenChat();
 
 	private boolean use_windbot;
 

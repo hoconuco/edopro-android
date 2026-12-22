@@ -258,6 +258,54 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		applyGameBackground();
 	}
 
+	/** "EDOPro DS" wordmark for the game screen's main menu. */
+	private static void paintTitle(Canvas canvas, Theme theme, int w, int h) {
+		final float size = h * 0.17f;
+		final var p = new Paint(Paint.ANTI_ALIAS_FLAG);
+		p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+		p.setTextSize(size);
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
+			p.setLetterSpacing(0.06f);
+		final String word = "EDOPro";
+		final float wordW = p.measureText(word);
+		// "DS" sits in a framed badge after the word
+		final var badge = new Paint(Paint.ANTI_ALIAS_FLAG);
+		badge.setTypeface(p.getTypeface());
+		badge.setTextSize(size * 0.62f);
+		final float dsW = badge.measureText("DS");
+		final float padX = size * 0.18f, gap = size * 0.22f;
+		final float total = wordW + gap + dsW + 2 * padX;
+		final float x = (w - total) / 2f, baseline = h * 0.40f;
+		// soft glow behind, then a vertical gradient fill
+		p.setColor(theme.highlight);
+		p.setShadowLayer(size * 0.35f, 0, 0, Color.argb(150, Color.red(theme.highlight), Color.green(theme.highlight), Color.blue(theme.highlight)));
+		canvas.drawText(word, x, baseline, p);
+		p.clearShadowLayer();
+		p.setShader(new LinearGradient(0, baseline - size, 0, baseline, theme.text, theme.highlight, Shader.TileMode.CLAMP));
+		canvas.drawText(word, x, baseline, p);
+		final float bx = x + wordW + gap, top = baseline - size * 0.74f, bottom = baseline + size * 0.06f;
+		final var frame = new Paint(Paint.ANTI_ALIAS_FLAG);
+		frame.setStyle(Paint.Style.STROKE);
+		frame.setStrokeWidth(size * 0.06f);
+		frame.setColor(theme.highlight);
+		canvas.drawRoundRect(new android.graphics.RectF(bx, top, bx + dsW + 2 * padX, bottom), size * 0.08f, size * 0.08f, frame);
+		badge.setColor(theme.highlight);
+		canvas.drawText("DS", bx + padX, baseline - size * 0.06f, badge);
+		// thin rule and tagline under the title
+		final var rule = new Paint(Paint.ANTI_ALIAS_FLAG);
+		rule.setShader(new LinearGradient(x, 0, x + total, 0, new int[]{Color.TRANSPARENT, theme.highlight, Color.TRANSPARENT}, null, Shader.TileMode.CLAMP));
+		rule.setStrokeWidth(Math.max(2f, size * 0.03f));
+		final float ry = baseline + size * 0.32f;
+		canvas.drawLine(x, ry, x + total, ry, rule);
+		final var tag = new Paint(Paint.ANTI_ALIAS_FLAG);
+		tag.setColor(theme.subtle);
+		tag.setTextSize(size * 0.2f);
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
+			tag.setLetterSpacing(0.4f);
+		tag.setTextAlign(Paint.Align.CENTER);
+		canvas.drawText("DUAL SCREEN EDITION", w / 2f, ry + size * 0.42f, tag);
+	}
+
 	private boolean backgroundSent = false;
 	private volatile int backgroundGeneration = 0;
 
@@ -272,23 +320,35 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final int w = Math.max(size.x, size.y), h = Math.min(size.x, size.y); // the game runs in landscape
 		final float hex = activity.getResources().getDisplayMetrics().density * 40;
 		new Thread(() -> {
-			int[] pixels = null;
+			int[] plain = null, menu = null;
 			if (match && w > 0 && h > 0) {
 				try {
 					final var bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-					final var bg = new HexBackground(theme, hex);
-					bg.paint(new Canvas(bmp), w, h);
-					pixels = new int[w * h];
-					bmp.getPixels(pixels, 0, w, 0, 0, w, h);
+					final var canvas = new Canvas(bmp);
+					new HexBackground(theme, hex).paint(canvas, w, h);
+					plain = new int[w * h];
+					bmp.getPixels(plain, 0, w, 0, 0, w, h);
+					// the main menu gets the title on top of the same backdrop
+					paintTitle(canvas, theme, w, h);
+					menu = new int[w * h];
+					bmp.getPixels(menu, 0, w, 0, 0, w, h);
 					bmp.recycle();
 				} catch (OutOfMemoryError e) {
-					pixels = null;
+					plain = menu = null;
 				}
 			}
 			if (generation != backgroundGeneration)
 				return; // a newer request superseded this one
-			final int[] fp = pixels;
-			callNative(() -> EpNativeActivity.dualScreenSetBackground(fp, fp != null ? w : 0, fp != null ? h : 0));
+			final int[] fp = plain, fm = menu;
+			final int fw = fp != null ? w : 0, fh = fp != null ? h : 0;
+			if (fp == null) {
+				// back to the skin: menu first, so it doesn't fall back to our plain picture
+				callNative(() -> EpNativeActivity.dualScreenSetBackground(null, 0, 0, true));
+				callNative(() -> EpNativeActivity.dualScreenSetBackground(null, 0, 0, false));
+			} else {
+				callNative(() -> EpNativeActivity.dualScreenSetBackground(fp, fw, fh, false));
+				callNative(() -> EpNativeActivity.dualScreenSetBackground(fm, fw, fh, true));
+			}
 		}, "dual-screen-background").start();
 	}
 
@@ -947,6 +1007,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private TextView cardsTitle, cardsDetail;
 		private FlowLayout cardsFlow;
 		private boolean cardsDetailOn = false;
+		private FlowLayout cardsButtons;
+		private View chatBar;
 		private boolean pilesOpponent = false;
 		private boolean moreOpen = false;
 		// controller navigation of this screen
@@ -1180,6 +1242,25 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private ScrollView gridScroll;
 		private LinearLayout gridBox;
 		private LinearLayout deckChips, findSection, toolsSection;
+
+		/**
+		 * The game's three chain buttons as one: each press moves to the next mode
+		 * (Chain: OFF -> Always pause -> Chain: ON -> normal again).
+		 */
+		private View chainToggle(List<Control> options) {
+			int on = -1;
+			for (int i = 0; i < options.size(); i++)
+				if (options.get(i).has(F_PRESSED))
+					on = i;
+			final String label = on < 0 ? "\u21BB Chain: normal" : "\u21BB " + options.get(on).label;
+			final int current = on;
+			return button(label, 13, true, on >= 0, true, null, () -> {
+				// pressing the active one releases it; the game keeps them exclusive
+				final Control next = current < 0 ? options.get(0)
+						: current < options.size() - 1 ? options.get(current + 1) : options.get(current);
+				click(next.index);
+			});
+		}
 
 		/** Mutually exclusive game toggles (chain options) drawn as one pill switch. */
 		private View segmented(List<Control> options) {
@@ -1494,6 +1575,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			lineAdapter = new LineAdapter();
 			list.setAdapter(lineAdapter);
 			content.addView(list, new FrameLayout.LayoutParams(fill));
+			chatBar = button("\u270E  Type a message", 15, false, false, true, null,
+					() -> callNative(EpNativeActivity::dualScreenChat));
+			content.addView(chatBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+					ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
 
 			/* deck / banlist picker */
 			picker = new ListView(getContext());
@@ -1513,12 +1598,22 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			/* card lists: searches, summoning from the Extra Deck, materials, piles */
 			cardsPanel = new LinearLayout(getContext());
 			cardsPanel.setOrientation(LinearLayout.VERTICAL);
+			// header: what to pick on the left, the confirm buttons (OK / Finish) on the right
+			final var cardsHead = new LinearLayout(getContext());
+			cardsHead.setOrientation(LinearLayout.HORIZONTAL);
+			cardsHead.setGravity(Gravity.CENTER_VERTICAL);
+			final var cardsHeadText = new LinearLayout(getContext());
+			cardsHeadText.setOrientation(LinearLayout.VERTICAL);
 			cardsTitle = label(16, T.highlight);
 			cardsTitle.setTypeface(Typeface.DEFAULT_BOLD);
-			cardsPanel.addView(cardsTitle);
+			cardsHeadText.addView(cardsTitle);
 			final var cardsHint = label(12, T.subtle);
 			cardsHint.setText("Tap to choose • hold to read the card");
-			cardsPanel.addView(cardsHint);
+			cardsHeadText.addView(cardsHint);
+			cardsHead.addView(cardsHeadText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			cardsButtons = new FlowLayout(getContext(), dp(6));
+			cardsHead.addView(cardsButtons, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+			cardsPanel.addView(cardsHead);
 			final var cardsScroll = new ScrollView(getContext());
 			cardsFlow = new FlowLayout(getContext(), dp(8));
 			cardsFlow.setPadding(0, dp(8), 0, dp(8));
@@ -1995,6 +2090,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			themesView.setVisibility(menu && tab == 1 && !cards ? View.VISIBLE : View.GONE);
 			if (showLines)
 				lineAdapter.setLines(tab == 2 ? chat : log);
+			// chat: a box to type into, pinned under the messages
+			final boolean chatting = showLines && tab == 2 && !cards;
+			chatBar.setVisibility(chatting ? View.VISIBLE : View.GONE);
+			list.setPadding(0, 0, 0, chatting ? dp(56) : 0);
+			list.setClipToPadding(false);
 			if (showPicker) {
 				itemAdapter.setItems(pickerKind == 1 ? decks : banlists);
 				for (int i = 0; i < itemAdapter.getCount(); i++)
@@ -2123,7 +2223,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			for (Control c : duelExtras)
 				(c.has(F_TOGGLE) ? chain : more).add(c);
 			if (!chain.isEmpty())
-				duelFlow.addView(segmented(chain));
+				duelFlow.addView(chainToggle(chain));
 			if (duel) {
 				duelFlow.addView(button(moreOpen ? "\u25B4 Less" : "\u22EF More", 13, true, false, true, null, () -> {
 					moreOpen = !moreOpen;
@@ -2200,6 +2300,14 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 		private void bindPrompt(List<Control> asks) {
 			promptFlow.removeAllViews();
+			cardsButtons.removeAllViews();
+			if (!cardList.isEmpty()) {
+				// picking cards: OK / Finish go next to the grid's title, no separate box
+				for (Control c : asks)
+					cardsButtons.addView(button(c, 15, true));
+				show(promptPanel, false);
+				return;
+			}
 			for (Control c : asks)
 				promptFlow.addView(button(c, 17, false));
 			promptText.setText(TextUtils.join("\n", prompts));
