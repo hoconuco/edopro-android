@@ -497,10 +497,26 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 	/* ---------------- updates from native (any thread) ---------------- */
 
+	// Pictures are decoded on a worker thread (never on the game's), newest last; recently shown
+	// cards are kept decoded so sweeping the cursor back and forth over a hand is instant.
+	private final java.util.concurrent.ExecutorService decoder = java.util.concurrent.Executors.newSingleThreadExecutor();
+	private final android.util.LruCache<Integer, Bitmap> artCache = new android.util.LruCache<>(8);
+
 	void showCard(int code, String name, String info, String data, String set, String passcode, String text, byte[] image) {
-		// Decode off the UI thread, sized for a ~1240x1080 panel.
-		final Bitmap bmp = image != null ? decode(image, 900) : null;
-		ui.post(() -> {
+		decoder.execute(() -> {
+			Bitmap cached = image != null ? artCache.get(code) : null;
+			if (image != null && cached == null) {
+				cached = decode(image, 900);
+				if (cached != null)
+					artCache.put(code, cached);
+			}
+			final Bitmap bmp = cached;
+			ui.post(() -> applyCard(code, name, info, data, set, passcode, text, image, bmp));
+		});
+	}
+
+	private void applyCard(int code, String name, String info, String data, String set, String passcode, String text, byte[] image, Bitmap bmp) {
+		{
 			// Same card re-sent without a picture (still downloading): keep what we have.
 			final boolean changed = code != cardCode;
 			if (bmp != null || changed) {
@@ -516,7 +532,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			cardText = nz(text);
 			if (presentation != null)
 				presentation.bindCard(changed);
-		});
+		}
 	}
 
 	void clearCard() {
@@ -743,11 +759,36 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			return null;
 		final Bitmap b = thumbs.get(code);
 		if (b == null && thumbsPending.add(code))
-			callNative(() -> EpNativeActivity.dualScreenRequestImage(code));
+			requestImage(code);
 		return b;
 	}
 
+	// A grid can ask for 100+ pictures at once; feed them to the game a few at a time so its
+	// frame never stalls on file reads.
+	private final java.util.ArrayDeque<Integer> imageQueue = new java.util.ArrayDeque<>();
+	private boolean imagePump = false;
+
+	private void requestImage(int code) {
+		imageQueue.add(code);
+		if (!imagePump) {
+			imagePump = true;
+			ui.post(this::pumpImages);
+		}
+	}
+
+	private void pumpImages() {
+		for (int i = 0; i < 6 && !imageQueue.isEmpty(); i++) {
+			final int code = imageQueue.poll();
+			callNative(() -> EpNativeActivity.dualScreenRequestImage(code));
+		}
+		if (imageQueue.isEmpty())
+			imagePump = false;
+		else
+			ui.postDelayed(this::pumpImages, 60);
+	}
+
 	void cardImage(int code, byte[] image) {
+		decoder.execute(() -> {
 		final Bitmap bmp = image != null ? decode(image, 360) : null;
 		ui.post(() -> {
 			if (bmp != null) {
@@ -758,13 +799,14 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				final int n = tries == null ? 0 : tries;
 				if (n < 10) {
 					thumbTries.put(code, n + 1);
-					ui.postDelayed(() -> callNative(() -> EpNativeActivity.dualScreenRequestImage(code)), 1500);
+					ui.postDelayed(() -> requestImage(code), 1500);
 				} else {
 					thumbsPending.remove(code);
 				}
 			}
 			if (presentation != null)
 				presentation.refreshThumbs();
+		});
 		});
 	}
 
@@ -1000,6 +1042,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private TextView flashView;
 		private FrameLayout viewer;
 		private ImageView viewerImage;
+		private TextView viewerName, viewerDetails, viewerText;
+		private ScrollView viewerScroll;
+		private int viewerWanted = 0; // card asked for with a long press, shown when its data arrives
 		private String lastKey = null;
 		private int pendingDeck = -1; // deck the user tapped while having unsaved changes
 		// card lists (searches, materials, Extra Deck, piles)
@@ -1542,6 +1587,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				openViewer();
 				return true;
 			});
+			image.setOnClickListener(v -> openViewer());
 			imageFrame.addView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 			placeholder = label(15, T.subtle);
 			placeholder.setGravity(Gravity.CENTER);
@@ -1608,7 +1654,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			cardsTitle.setTypeface(Typeface.DEFAULT_BOLD);
 			cardsHeadText.addView(cardsTitle);
 			final var cardsHint = label(12, T.subtle);
-			cardsHint.setText("Tap to choose • hold to read the card");
+			cardsHint.setText("Tap to choose • hold for the full card");
 			cardsHeadText.addView(cardsHint);
 			cardsHead.addView(cardsHeadText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 			cardsButtons = new FlowLayout(getContext(), dp(6));
@@ -1870,36 +1916,93 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			flashView.setGravity(Gravity.CENTER);
 			flashView.setVisibility(View.GONE);
 			frame.addView(flashView, new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
+			// full view: the picture at its own resolution on the left, the whole text on the right
 			viewer = new FrameLayout(getContext());
-			viewer.setBackgroundColor(Color.argb(235, 3, 3, 6));
+			viewer.setBackgroundColor(Color.argb(245, 0, 0, 0));
 			viewer.setVisibility(View.GONE);
 			viewer.setPadding(pad, pad, pad, pad);
+			viewer.setOnClickListener(v -> closeViewer());
+			final var viewerRow = new LinearLayout(getContext());
+			viewerRow.setOrientation(LinearLayout.HORIZONTAL);
 			viewerImage = new ImageView(getContext());
 			viewerImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-			viewer.addView(viewerImage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-			final var hint = label(13, T.subtle);
-			hint.setText("Tap to close");
-			viewer.addView(hint, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-			viewer.setOnClickListener(v -> closeViewer());
+			viewerImage.setOnClickListener(v -> closeViewer());
+			viewerRow.addView(viewerImage, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.47f));
+			final var textCol = new LinearLayout(getContext());
+			textCol.setOrientation(LinearLayout.VERTICAL);
+			textCol.setPadding(dp(14), dp(4), dp(4), dp(4));
+			viewerName = label(22, T.text);
+			viewerName.setTypeface(Typeface.DEFAULT_BOLD);
+			textCol.addView(viewerName);
+			viewerDetails = label(14, T.accent);
+			viewerDetails.setPadding(0, dp(4), 0, dp(10));
+			textCol.addView(viewerDetails);
+			viewerScroll = new ScrollView(getContext());
+			viewerText = label(17, T.text);
+			viewerText.setLineSpacing(dp(3), 1f);
+			viewerScroll.addView(viewerText);
+			textCol.addView(viewerScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+			final var hint = label(12, T.subtle);
+			hint.setText("Tap the picture to close");
+			textCol.addView(hint, matchWrap(dp(6)));
+			viewerRow.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.53f));
+			viewer.addView(viewerRow, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 			frame.addView(viewer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 		}
 
 		/* ---- overlays ---- */
 
+		/** Long press on any card: full view of the card currently shown. */
+		void openViewerFor(int code) {
+			if (code == cardCode && cardCode != 0) {
+				openViewer();
+			} else {
+				viewerWanted = code; // the game sends its data first, see bindCard
+			}
+		}
+
 		void openViewer() {
+			viewerWanted = 0;
+			if (cardCode == 0)
+				return;
 			final byte[] data = cardImageBytes;
-			if (data == null)
+			viewerImage.setImageBitmap(cardImage);
+			if (data != null) {
+				// the downloaded file at its own resolution, decoded off the UI thread
+				final int code = cardCode;
+				decoder.execute(() -> {
+					final Bitmap full = decode(data, 4096);
+					ui.post(() -> {
+						if (full != null && code == cardCode && viewer.getVisibility() == View.VISIBLE)
+							viewerImage.setImageBitmap(full);
+					});
+				});
+			}
+			fillViewerText();
+			viewerScroll.scrollTo(0, 0);
+			if (viewer.getVisibility() == View.VISIBLE)
 				return;
-			final Bitmap full = decode(data, 4096); // the downloaded file at its own resolution
-			if (full == null)
-				return;
-			viewerImage.setImageBitmap(full);
 			viewer.setVisibility(View.VISIBLE);
 			viewer.setAlpha(0f);
 			viewerImage.setScaleX(0.9f);
 			viewerImage.setScaleY(0.9f);
 			viewer.animate().alpha(1f).setDuration(150).start();
 			viewerImage.animate().scaleX(1f).scaleY(1f).setDuration(180).start();
+		}
+
+		private void fillViewerText() {
+			viewerName.setText(cardName);
+			final var sb = new StringBuilder();
+			for (String s : new String[]{cardInfo, cardData, cardSet, cardPasscode}) {
+				if (s.isEmpty())
+					continue;
+				if (sb.length() > 0)
+					sb.append('\n');
+				sb.append(s);
+			}
+			viewerDetails.setText(sb);
+			viewerDetails.setVisibility(sb.length() == 0 ? View.GONE : View.VISIBLE);
+			viewerText.setText(cardText);
 		}
 
 		void closeViewer() {
@@ -1950,6 +2053,13 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			text.setText(cardText);
 			if (changed)
 				textScroll.scrollTo(0, 0);
+			if (viewerWanted != 0 && viewerWanted == cardCode) {
+				openViewer();
+			} else if (viewer != null && viewer.getVisibility() == View.VISIBLE && changed) {
+				openViewer(); // another card while the full view is open: follow it
+			} else if (viewer != null && viewer.getVisibility() == View.VISIBLE && cardImage != null && viewerImage.getDrawable() == null) {
+				viewerImage.setImageBitmap(cardImage);
+			}
 			if (mode.equals("deck") && status != null) {
 				lastKey = null; // the add/remove strip shows the card's name
 				bindControls();
@@ -2050,8 +2160,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					callNative(() -> EpNativeActivity.dualScreenPickCard(c.index, !picking));
 				});
 				tile.setOnLongClickListener(v -> {
-					cardsDetailOn = true;
+					if (c.code == 0)
+						return true; // face-down: nothing to read
 					callNative(() -> EpNativeActivity.dualScreenPickCard(c.index, true));
+					openViewerFor(c.code);
 					return true;
 				});
 				cardsFlow.addView(tile);
@@ -2124,8 +2236,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			v.setVisibility(want);
 			if (visible) {
 				v.setAlpha(0f);
-				v.setTranslationY(dp(12));
-				v.animate().alpha(1f).translationY(0).setDuration(180).start();
+				v.setTranslationY(dp(6));
+				v.animate().alpha(1f).translationY(0).setDuration(110).start();
 			}
 		}
 
@@ -2403,7 +2515,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 						() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(2, 0))));
 			} else {
 				cardCount.setText(mode.equals("side") ? "Siding: tap cards on the top screen to swap them"
-						: tab == 1 ? "Tap a result to look at it, hold to add it" : tab == 2 ? "Tap a card to look at it, hold to remove one"
+						: tab == 1 ? "Tap a result to pick it, hold for the full card" : tab == 2 ? "Tap a card to pick it, hold for the full card"
 						: "Pick a card to add or remove it here");
 			}
 			cardCount.setTextColor(T.text);
@@ -2597,10 +2709,28 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			}
 		}
 
+		/** Long press in the deck editor: show the card, then open it full screen. */
+		private void fullView(int code) {
+			callNative(() -> EpNativeActivity.dualScreenDeckCard(3, code));
+			openViewerFor(code);
+		}
+
 		/** Search results or the deck itself as picture grids. */
+		private String gridKey = null;
+
 		private void bindGrid() {
-			gridBox.removeAllViews();
 			final int shown = cardState != null ? cardState.code : 0;
+			final var gk = new StringBuilder().append(tab).append('|').append(shown).append('|').append(resultCount);
+			if (tab == 1)
+				for (Integer r : results)
+					gk.append(',').append(r);
+			else
+				for (int[] dc : deckCards)
+					gk.append(',').append(dc[0]).append(':').append(dc[1]);
+			if (gk.toString().equals(gridKey) && gridBox.getChildCount() > 0)
+				return; // same cards: keep the tiles (and their pictures and scroll position)
+			gridKey = gk.toString();
+			gridBox.removeAllViews();
 			if (tab == 1) {
 				gridBox.addView(heading(resultCount > results.size()
 						? "Results: " + resultCount + " (first " + results.size() + " \u2014 narrow the search)"
@@ -2610,7 +2740,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					final int c = code;
 					flow.addView(tile(c, null, 1, c == shown,
 							() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(3, c)),
-							() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(0, c))));
+							() -> fullView(c)));
 				}
 				gridBox.addView(flow, matchWrap(dp(6)));
 				return;
@@ -2636,7 +2766,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					final int c = code;
 					flow.addView(tile(c, null, counts.get(code), c == shown,
 							() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(3, c)),
-							() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(2, c))));
+							() -> fullView(c)));
 				}
 				gridBox.addView(flow, matchWrap(dp(6)));
 			}
