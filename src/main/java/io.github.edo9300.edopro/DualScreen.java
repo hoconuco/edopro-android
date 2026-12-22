@@ -941,6 +941,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 		@Override
 		public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
+			if (fm != null)
+				paint.getFontMetricsInt(fm); // full line height even with no letters around it
 			return 0;
 		}
 
@@ -1038,6 +1040,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	/** Lays children out left to right, wrapping onto new lines; centres each line. */
 	private static final class FlowLayout extends ViewGroup {
 		private final int gap;
+		int align = 0; // -1 left, 0 centre, 1 right
 
 		FlowLayout(Context context, int gap) {
 			super(context);
@@ -1084,7 +1087,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					lineHeight = Math.max(lineHeight, c.getMeasuredHeight());
 					end++;
 				}
-				int x = getPaddingLeft() + (maxWidth - lineWidth) / 2;
+				int x = getPaddingLeft() + (align < 0 ? 0 : align > 0 ? maxWidth - lineWidth : (maxWidth - lineWidth) / 2);
 				for (int k = i; k < end; k++) {
 					final View c = getChildAt(k);
 					if (c.getVisibility() == GONE)
@@ -1280,6 +1283,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			field.setPadding(dp(12), dp(10), dp(12), dp(10));
 			kbText = label(22, T.text);
 			kbText.setSingleLine(true);
+			kbText.setIncludeFontPadding(true);
+			kbText.setGravity(Gravity.CENTER_VERTICAL);
+			// one line tall whether empty or not
+			kbText.setMinHeight((int) (kbText.getPaint().getFontMetrics().bottom - kbText.getPaint().getFontMetrics().top) + dp(4));
 			kbText.setEllipsize(TextUtils.TruncateAt.START);
 			field.addView(kbText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 			col.addView(field);
@@ -1586,6 +1593,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					best = v;
 				}
 			}
+			if (best == null && kb != null && kb.getVisibility() == View.VISIBLE)
+				best = wrapAround(dir, cur);
 			if (best == null) {
 				// at the edge of a scrolled list: scroll it, the next press continues inside
 				scrollContent(dir.equals("up") ? -dp(160) : dir.equals("down") ? dp(160) : 0);
@@ -1593,6 +1602,35 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			}
 			navFocus = best;
 			best.requestRectangleOnScreen(new Rect(0, 0, best.getWidth(), best.getHeight()), false);
+		}
+
+		/** Keyboard: past the last key of a row continue from the other end (q <- p, top <-> bottom). */
+		private View wrapAround(String dir, Rect cur) {
+			View best = null;
+			long bestScore = Long.MAX_VALUE;
+			final boolean horizontal = dir.equals("left") || dir.equals("right");
+			for (View v : candidates()) {
+				if (v == navFocus)
+					continue;
+				final Rect r = rectOf(v);
+				final boolean sameLine = horizontal ? (r.top < cur.centerY() && r.bottom > cur.centerY())
+						: (r.left < cur.centerX() && r.right > cur.centerX());
+				if (!sameLine)
+					continue;
+				// the farthest key on the opposite side
+				final long score;
+				switch (dir) {
+					case "left": score = -r.centerX(); break;   // rightmost
+					case "right": score = r.centerX(); break;   // leftmost
+					case "up": score = -r.centerY(); break;     // bottom row
+					default: score = r.centerY(); break;        // top row
+				}
+				if (score < bestScore) {
+					bestScore = score;
+					best = v;
+				}
+			}
+			return best;
 		}
 
 		/** Right stick (and D-pad at the end of a list): scroll whatever is showing. */
@@ -2219,20 +2257,25 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 		private void buildDeckPanel(LinearLayout root) {
 			deckPanel = panel();
-			final var cardRow = new LinearLayout(getContext());
-			cardRow.setOrientation(LinearLayout.HORIZONTAL);
-			cardRow.setGravity(Gravity.CENTER_VERTICAL);
-			cardCount = label(14, T.text);
-			cardRow.addView(cardCount, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-			cardFlow = new FlowLayout(getContext(), dp(6));
-			cardRow.addView(cardFlow, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f));
-			deckPanel.addView(cardRow);
+			// top: the card's name and copies
+			cardCount = label(16, T.text);
+			cardCount.setSingleLine(true);
+			cardCount.setEllipsize(TextUtils.TruncateAt.END);
+			deckPanel.addView(cardCount);
+			// bottom: Category / Search / Reset on the left, SIDE / ADD / REMOVE on the right
+			final var actionRow = new LinearLayout(getContext());
+			actionRow.setOrientation(LinearLayout.HORIZONTAL);
+			actionRow.setGravity(Gravity.BOTTOM);
 			findSection = new LinearLayout(getContext());
 			findSection.setOrientation(LinearLayout.VERTICAL);
-			findSection.addView(heading("Find cards"), matchWrap(dp(6)));
 			filterFlow = new FlowLayout(getContext(), dp(6));
-			findSection.addView(filterFlow, matchWrap(dp(6)));
-			deckPanel.addView(findSection);
+			filterFlow.align = -1;
+			findSection.addView(filterFlow);
+			actionRow.addView(findSection, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			cardFlow = new FlowLayout(getContext(), dp(6));
+			cardFlow.align = 1;
+			actionRow.addView(cardFlow, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			deckPanel.addView(actionRow, matchWrap(dp(8)));
 			toolsSection = new LinearLayout(getContext());
 			toolsSection.setOrientation(LinearLayout.VERTICAL);
 			toolsSection.addView(heading("Deck"), matchWrap(dp(6)));
@@ -2914,16 +2957,17 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				if (cardState.limit == 0)
 					sb.append("  Forbidden");
 				cardCount.setText(sb);
-				cardFlow.addView(button("\uFF0B ADD", 17, false, true, cardState.canAdd, null,
-						() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(0, 0))));
-				cardFlow.addView(button("\uFF0B SIDE", 17, false, false, cardState.canAdd, null,
+				cardFlow.addView(button("\uFF0B SIDE", 16, false, false, cardState.canAdd, null,
 						() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(1, 0))));
-				cardFlow.addView(button("\uFF0D REMOVE", 17, false, false, inDeck + cardState.inSide > 0, null,
+				cardFlow.addView(button("\uFF0B ADD", 16, false, true, cardState.canAdd, null,
+						() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(0, 0))));
+				cardFlow.addView(button("\uFF0D REMOVE", 16, false, false, inDeck + cardState.inSide > 0, null,
 						() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(2, 0))));
 			} else {
 				cardCount.setText(mode.equals("side") ? "Side deck: tap cards on the top screen to swap them" : "");
 			}
 			cardCount.setTextColor(T.text);
+			cardCount.setVisibility(cardCount.getText().length() == 0 ? View.GONE : View.VISIBLE);
 
 			/* quick type filters + search */
 			filterFlow.removeAllViews();
