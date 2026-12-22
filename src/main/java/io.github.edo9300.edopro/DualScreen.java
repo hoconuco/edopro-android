@@ -707,7 +707,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 						c.group = Integer.parseInt(f[2]);
 						c.role = Integer.parseInt(f[3]);
 						c.flags = Integer.parseInt(f[4]);
-						c.label = f[5];
+						c.label = f.length > 5 && !f[5].isEmpty() ? f[5] : "OK";
 						newControls.add(c);
 						break;
 					}
@@ -1052,6 +1052,67 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	}
 
 	/** Lays children out left to right, wrapping onto new lines; centres each line. */
+	/** Card picture box that keeps the card's shape at whatever width it gets. */
+	private static final class AspectFrame extends FrameLayout {
+		AspectFrame(Context c) {
+			super(c);
+		}
+
+		@Override
+		protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+			final int w = MeasureSpec.getSize(widthMeasureSpec);
+			super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+					MeasureSpec.makeMeasureSpec(Math.round(w * 1.46f), MeasureSpec.EXACTLY));
+		}
+	}
+
+	/** Even grid that fills the whole width: as many columns as fit, every tile the same size. */
+	private static final class TileGrid extends ViewGroup {
+		private final int gap, minTile;
+		private int cols = 1, tileW = 0;
+
+		TileGrid(Context c, int gap, int minTile) {
+			super(c);
+			this.gap = gap;
+			this.minTile = minTile;
+		}
+
+		@Override
+		protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+			final int width = MeasureSpec.getSize(widthMeasureSpec);
+			final int inner = width - getPaddingLeft() - getPaddingRight();
+			cols = Math.max(3, (inner + gap) / (minTile + gap));
+			tileW = Math.max(1, (inner - (cols - 1) * gap) / cols);
+			int height = 0, rowH = 0;
+			for (int i = 0; i < getChildCount(); i++) {
+				final View v = getChildAt(i);
+				v.measure(MeasureSpec.makeMeasureSpec(tileW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+				rowH = Math.max(rowH, v.getMeasuredHeight());
+				if (i % cols == cols - 1 || i == getChildCount() - 1) {
+					height += rowH + (height > 0 ? gap : 0);
+					rowH = 0;
+				}
+			}
+			setMeasuredDimension(width, height + getPaddingTop() + getPaddingBottom());
+		}
+
+		@Override
+		protected void onLayout(boolean changed, int l, int t, int r, int b) {
+			int y = getPaddingTop(), rowH = 0;
+			for (int i = 0; i < getChildCount(); i++) {
+				final View v = getChildAt(i);
+				final int col = i % cols;
+				final int x = getPaddingLeft() + col * (tileW + gap);
+				v.layout(x, y, x + v.getMeasuredWidth(), y + v.getMeasuredHeight());
+				rowH = Math.max(rowH, v.getMeasuredHeight());
+				if (col == cols - 1) {
+					y += rowH + gap;
+					rowH = 0;
+				}
+			}
+		}
+	}
+
 	private static final class FlowLayout extends ViewGroup {
 		private final int gap;
 		int align = 0; // -1 left, 0 centre, 1 right
@@ -1191,9 +1252,13 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private LinearLayout cardsPanel;
 		private TextView cardsTitle, cardsDetail, debugLine;
 		private String bindError = "";
-		private FlowLayout cardsFlow;
+		private ViewGroup cardsFlow;
+		private ScrollView choiceCardsScroll, choiceTextScroll;
+		private TextView choiceText, choiceSub;
+		private LinearLayout choiceOptions;
+		private boolean choiceActive = false;
 		private boolean cardsDetailOn = false;
-		private FlowLayout cardsButtons;
+		private LinearLayout cardsButtons;
 		private View chatBar;
 		private boolean pilesOpponent = false;
 		private boolean moreOpen = false;
@@ -2062,35 +2127,49 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			gridScroll.addView(gridBox);
 			content.addView(gridScroll, new FrameLayout.LayoutParams(fill));
 
-			/* card lists: searches, summoning from the Extra Deck, materials, piles */
+			/* the question screen: whatever the game asks (card picks, yes/no, options) takes the whole area */
 			cardsPanel = new LinearLayout(getContext());
 			cardsPanel.setOrientation(LinearLayout.VERTICAL);
-			// header: what to pick on the left, the confirm buttons (OK / Finish) on the right
-			final var cardsHead = new LinearLayout(getContext());
-			cardsHead.setOrientation(LinearLayout.HORIZONTAL);
-			cardsHead.setGravity(Gravity.CENTER_VERTICAL);
-			final var cardsHeadText = new LinearLayout(getContext());
-			cardsHeadText.setOrientation(LinearLayout.VERTICAL);
-			cardsTitle = label(16, T.highlight);
+			cardsTitle = label(17, T.highlight);
 			cardsTitle.setTypeface(Typeface.DEFAULT_BOLD);
-			cardsHeadText.addView(cardsTitle);
-			final var cardsHint = label(12, T.subtle);
-			cardsHint.setText("Tap to choose • hold for the full card");
-			cardsHeadText.addView(cardsHint);
-			cardsHead.addView(cardsHeadText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-			cardsButtons = new FlowLayout(getContext(), dp(6));
-			cardsHead.addView(cardsButtons, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-			cardsPanel.addView(cardsHead);
-			final var cardsScroll = new ScrollView(getContext());
-			cardsFlow = new FlowLayout(getContext(), dp(8));
-			cardsFlow.setPadding(0, dp(8), 0, dp(8));
-			cardsScroll.addView(cardsFlow);
-			cardsPanel.addView(cardsScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+			cardsTitle.setMaxLines(3);
+			cardsTitle.setEllipsize(TextUtils.TruncateAt.END);
+			cardsPanel.addView(cardsTitle, matchWrap(0));
+			choiceSub = label(12, T.subtle);
+			cardsPanel.addView(choiceSub, matchWrap(dp(2)));
+			// card pictures, filling the width
+			choiceCardsScroll = new ScrollView(getContext());
+			choiceCardsScroll.setFillViewport(true);
+			cardsFlow = new TileGrid(getContext(), dp(6), dp(84));
+			cardsFlow.setPadding(0, dp(6), 0, dp(6));
+			choiceCardsScroll.addView(cardsFlow);
+			cardsPanel.addView(choiceCardsScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+			// or the question itself, big, with long option lists stacked under it
+			choiceTextScroll = new ScrollView(getContext());
+			choiceTextScroll.setFillViewport(true);
+			final var choiceBody = new LinearLayout(getContext());
+			choiceBody.setOrientation(LinearLayout.VERTICAL);
+			choiceBody.setGravity(Gravity.CENTER_VERTICAL);
+			choiceText = label(20, T.text);
+			choiceText.setTypeface(Typeface.DEFAULT_BOLD);
+			choiceText.setGravity(Gravity.CENTER);
+			choiceText.setLineSpacing(dp(2), 1f);
+			choiceBody.addView(choiceText, matchWrap(0));
+			choiceOptions = new LinearLayout(getContext());
+			choiceOptions.setOrientation(LinearLayout.VERTICAL);
+			choiceBody.addView(choiceOptions, matchWrap(dp(10)));
+			choiceTextScroll.addView(choiceBody, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+					ViewGroup.LayoutParams.WRAP_CONTENT));
+			cardsPanel.addView(choiceTextScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 			cardsDetail = label(13, T.text);
-			cardsDetail.setMaxLines(5);
+			cardsDetail.setMaxLines(4);
 			cardsDetail.setEllipsize(TextUtils.TruncateAt.END);
 			cardsDetail.setVisibility(View.GONE);
 			cardsPanel.addView(cardsDetail, matchWrap(dp(4)));
+			// answers: one row of equal, wide buttons along the bottom
+			cardsButtons = new LinearLayout(getContext());
+			cardsButtons.setOrientation(LinearLayout.HORIZONTAL);
+			cardsPanel.addView(cardsButtons, matchWrap(dp(6)));
 			content.addView(cardsPanel, new FrameLayout.LayoutParams(fill));
 
 			/* main menu home */
@@ -2552,10 +2631,46 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}
 
 		/** Card choices as a grid of pictures, e.g. Synchro/Xyz/Fusion/Link targets, searches, materials. */
-		private void bindCards() {
+		private void bindChoice(List<Control> asks) {
 			cardsFlow.removeAllViews();
-			if (cardList.isEmpty()) {
+			cardsButtons.removeAllViews();
+			choiceOptions.removeAllViews();
+			final boolean hasCards = !cardList.isEmpty();
+			choiceActive = hasCards || !prompts.isEmpty() || !asks.isEmpty() || fieldCancel;
+			if (!hasCards)
 				cardsDetailOn = false;
+			if (!choiceActive)
+				return;
+			final var promptLines = new ArrayList<String>();
+			for (String p : prompts)
+				if (!p.trim().isEmpty())
+					promptLines.add(p.trim());
+			final String question = TextUtils.join("\n", promptLines);
+			// answer buttons: the game's own, plus "Don't activate" for optional effects on the field
+			final List<View> answers = new ArrayList<>();
+			for (Control c : asks)
+				answers.add(button(c, 17, false));
+			if (fieldCancel)
+				answers.add(button("\u2715 Don't activate", 17, false, false, true, null,
+						() -> callNative(() -> EpNativeActivity.dualScreenPickCard(-1, false))));
+			final boolean stacked = !hasCards && answers.size() > 3; // effect lists: one per line
+			for (View v : answers) {
+				if (stacked) {
+					choiceOptions.addView(v, matchWrap(dp(6)));
+				} else {
+					final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+					if (cardsButtons.getChildCount() > 0)
+						lp.leftMargin = dp(6);
+					cardsButtons.addView(v, lp);
+				}
+			}
+			cardsButtons.setVisibility(cardsButtons.getChildCount() > 0 ? View.VISIBLE : View.GONE);
+			choiceCardsScroll.setVisibility(hasCards ? View.VISIBLE : View.GONE);
+			choiceTextScroll.setVisibility(hasCards ? View.GONE : View.VISIBLE);
+			if (!hasCards) {
+				cardsTitle.setVisibility(View.GONE);
+				choiceSub.setVisibility(View.GONE);
+				choiceText.setText(question.isEmpty() ? "Make your choice" : question);
 				return;
 			}
 			int selected = 0;
@@ -2563,21 +2678,27 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				if (c.selected)
 					selected++;
 			final boolean picking = cardListKind.equals("select") || cardListKind.equals("field");
-			cardsTitle.setText(cardListTitle.isEmpty() ? (picking ? "Choose a card" : "Cards") : cardListTitle
-					+ (selected > 0 ? "  •  " + selected + " selected" : ""));
-			final int w = dp(88), h = dp(128);
+			String title = !cardListTitle.trim().isEmpty() ? cardListTitle.trim() : !question.isEmpty() ? question
+					: picking ? "Choose a card" : "Cards";
+			if (selected > 0)
+				title += "  \u2022  " + selected + " selected";
+			cardsTitle.setText(title);
+			cardsTitle.setVisibility(View.VISIBLE);
+			choiceSub.setText(cardListKind.equals("field") ? "Tap a card to pick it on the field \u2022 hold for the full card"
+					: picking ? "Tap to choose \u2022 hold for the full card" : "Hold a card for the full card");
+			choiceSub.setVisibility(View.VISIBLE);
 			for (CardEntry c : cardList) {
 				final var tile = new LinearLayout(getContext());
 				tile.setOrientation(LinearLayout.VERTICAL);
 				tile.setGravity(Gravity.CENTER_HORIZONTAL);
 				tile.setTag(c);
-				final var frame = new FrameLayout(getContext());
+				final var frame = new AspectFrame(getContext());
 				final var bg = new GradientDrawable();
 				bg.setCornerRadius(dp(2));
 				bg.setColor(c.code == 0 ? T.btnBottom : Color.argb(80, 0, 0, 0));
 				bg.setStroke(dp(c.selected ? 3 : 1), c.selected ? T.highlight : T.border);
 				frame.setBackground(bg);
-				frame.setPadding(dp(3), dp(3), dp(3), dp(3));
+				frame.setPadding(dp(2), dp(2), dp(2), dp(2));
 				final var iv = new ImageView(getContext());
 				iv.setTag("img");
 				iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -2588,7 +2709,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				if (c.selected) {
 					final var tick = label(14, T.onHighlight);
 					tick.setTypeface(Typeface.DEFAULT_BOLD);
-					tick.setText("✓");
+					tick.setText("\u2713");
 					tick.setGravity(Gravity.CENTER);
 					final var tb = new GradientDrawable();
 					tb.setShape(GradientDrawable.OVAL);
@@ -2596,11 +2717,13 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					tick.setBackground(tb);
 					frame.addView(tick, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END));
 				}
-				tile.addView(frame, new LinearLayout.LayoutParams(w, h));
+				tile.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 				final var cap = label(11, T.subtle);
 				cap.setText(locationName(c));
 				cap.setGravity(Gravity.CENTER);
-				tile.addView(cap, new LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT));
+				cap.setSingleLine(true);
+				tile.addView(cap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+				tile.setClickable(true);
 				tile.setOnClickListener(v -> {
 					cardsDetailOn = true;
 					callNative(() -> EpNativeActivity.dualScreenPickCard(c.index, !picking));
@@ -2639,7 +2762,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			final boolean showLines = !deck && !menu && tab != 0;
 			final boolean showGrid = deck && tab != 0 && !showPicker;
 			// (the picker replaces whatever tab is showing)
-			final boolean cards = !cardList.isEmpty();
+			final boolean cards = choiceActive;
 			cardsPanel.setVisibility(cards ? View.VISIBLE : View.GONE);
 			gridScroll.setVisibility(showGrid && !cards ? View.VISIBLE : View.GONE);
 			cardView.setVisibility(showCard && !cards ? View.VISIBLE : View.GONE);
@@ -2761,11 +2884,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				}
 			}
 
-			bindCards();
-			// Priority mode: while the game asks something (a card choice or a yes/no), that gets
-			// the room and everything else steps aside until it's answered.
-			final boolean choosing = !cardList.isEmpty();
-			final boolean asking = choosing || !prompts.isEmpty();
+			// Priority mode: while the game asks something (a card choice, a yes/no, an option) it gets
+			// the whole area and everything else steps aside until it's answered.
+			bindChoice(asks);
+			final boolean choosing = choiceActive;
+			final boolean asking = choiceActive;
 			bindDuel(duel, choosing, asking, phases, actions, asks, duelExtras);
 			bindPrompt(asks);
 			bindDeck(deck || side, deckTools);
@@ -2886,24 +3009,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}
 
 		private void bindPrompt(List<Control> asks) {
+			// questions now live in the question screen (bindChoice); the old strip stays hidden
 			promptFlow.removeAllViews();
-			cardsButtons.removeAllViews();
-			if (!cardList.isEmpty()) {
-				// picking cards: OK / Finish go next to the grid's title, no separate box
-				for (Control c : asks)
-					cardsButtons.addView(button(c, 15, true));
-				if (fieldCancel)
-					cardsButtons.addView(button("\u2715 Don't activate", 15, false, false, true, null,
-							() -> callNative(() -> EpNativeActivity.dualScreenPickCard(-1, false))));
-				show(promptPanel, false);
-				return;
-			}
-			for (Control c : asks)
-				promptFlow.addView(button(c, 17, false));
-			promptText.setText(TextUtils.join("\n", prompts));
-			// with a card grid open its title already says what to pick
-			promptText.setVisibility(prompts.isEmpty() || !cardList.isEmpty() ? View.GONE : View.VISIBLE);
-			show(promptPanel, !asks.isEmpty() || !prompts.isEmpty());
+			show(promptPanel, false);
 		}
 
 		private void bindDeck(boolean building, List<Control> tools) {
