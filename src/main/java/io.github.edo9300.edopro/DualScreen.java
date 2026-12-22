@@ -217,6 +217,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	private boolean controller = false;
 	private String cardListKind = "", cardListTitle = "";
 	private boolean fieldCancel = false;
+	private String debugText = "";
 	private final ArrayList<CardEntry> cardList = new ArrayList<>();
 	private final android.util.LruCache<Integer, Bitmap> thumbs = new android.util.LruCache<>(220);
 	private final java.util.HashSet<Integer> thumbsPending = new java.util.HashSet<>();
@@ -603,6 +604,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		int newResultCount = 0;
 		String listKind = "", listTitle = "";
 		boolean newFieldCancel = false;
+		String newDebug = "";
 		DeckInfo newDeckInfo = null;
 		CardState newCardState = null;
 		String newMode = "menu";
@@ -650,6 +652,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 						newDeckInfo = d;
 						break;
 					}
+					case "dbg":
+						newDebug = f.length > 1 ? f[1] : "";
+						break;
 					case "fieldcancel":
 						newFieldCancel = true;
 						break;
@@ -720,6 +725,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final CardState fCard = newCardState;
 		final String fListKind = listKind, fListTitle = listTitle;
 		final boolean fFieldCancel = newFieldCancel;
+		final String fDebug = newDebug;
 		final int fResultCount = newResultCount;
 		ui.post(() -> {
 			if (!backgroundSent)
@@ -752,6 +758,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			resultCount = fResultCount;
 			cardListKind = fListKind;
 			fieldCancel = fFieldCancel;
+			debugText = fDebug;
 			cardListTitle = fListTitle;
 			cardList.clear();
 			cardList.addAll(newCards);
@@ -1182,7 +1189,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}
 		// card lists (searches, materials, Extra Deck, piles)
 		private LinearLayout cardsPanel;
-		private TextView cardsTitle, cardsDetail;
+		private TextView cardsTitle, cardsDetail, debugLine;
+		private String bindError = "";
 		private FlowLayout cardsFlow;
 		private boolean cardsDetailOn = false;
 		private FlowLayout cardsButtons;
@@ -2121,6 +2129,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			content.addView(themesView, new FrameLayout.LayoutParams(fill));
 			buildThemes();
 
+			// tiny line saying what the game waits for: lets a photo of a stuck screen explain itself
+			debugLine = label(10, T.subtle);
+			debugLine.setVisibility(View.GONE);
+			content.addView(debugLine, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+					ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+
 			final var contentLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
 			contentLp.topMargin = dp(6);
 			root.addView(content, contentLp);
@@ -2683,6 +2697,21 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}
 
 		void bindControls() {
+			try {
+				bindControlsInner();
+				bindError = "";
+			} catch (RuntimeException e) {
+				bindError = e.toString();
+				lastKey = "";
+			}
+			if (debugLine != null) {
+				final String d = (debugText + (bindError.isEmpty() ? "" : "  ERR " + bindError)).trim();
+				debugLine.setText(d);
+				debugLine.setVisibility(d.isEmpty() ? View.GONE : View.VISIBLE);
+			}
+		}
+
+		private void bindControlsInner() {
 			if (status == null)
 				return;
 			// Rebuild only when something visible changed (snapshots repeat a lot).
