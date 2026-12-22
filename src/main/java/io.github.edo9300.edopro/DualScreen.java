@@ -716,6 +716,13 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		});
 	}
 
+	void nav(String cmd) {
+		ui.post(() -> {
+			if (presentation != null)
+				presentation.nav(nz(cmd));
+		});
+	}
+
 	void padPressed(String which) {
 		// no on-screen feedback: the game screen already reacts to the press
 	}
@@ -942,6 +949,232 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private boolean cardsDetailOn = false;
 		private boolean pilesOpponent = false;
 		private boolean moreOpen = false;
+		// controller navigation of this screen
+		private boolean navOn = false;
+		private View navRing, navFocus;
+		private FrameLayout navFrame;
+		private final Rect navLast = new Rect();
+		private long lastTabStep = 0;
+
+		void nav(String cmd) {
+			if (navFrame == null)
+				return;
+			switch (cmd) {
+				case "on":
+					navOn = true;
+					if (!usable(navFocus))
+						navFocus = nearest(navLast.isEmpty() ? null : navLast);
+					break;
+				case "off":
+					navOn = false;
+					break;
+				case "up":
+				case "down":
+				case "left":
+				case "right":
+					navOn = true;
+					move(cmd);
+					break;
+				case "press":
+					if (usable(navFocus))
+						press(navFocus, false);
+					break;
+				case "hold":
+					if (usable(navFocus))
+						press(navFocus, true);
+					break;
+				case "tabprev":
+				case "tabnext": {
+					final long now = android.os.SystemClock.uptimeMillis();
+					if (now - lastTabStep < 180)
+						return; // the same press can arrive as a key and as a trigger axis
+					lastTabStep = now;
+					tab = (tab + (cmd.equals("tabnext") ? 1 : 2)) % 3;
+					pickerKind = 0;
+					lastKey = null;
+					bindControls();
+					break;
+				}
+				case "start":
+					startShortcut();
+					break;
+				default:
+					if (cmd.startsWith("scroll ")) {
+						try {
+							scrollContent(Integer.parseInt(cmd.substring(7)));
+						} catch (NumberFormatException ignored) {
+						}
+					}
+					return;
+			}
+			bindLegend();
+			updateRing();
+		}
+
+		/** Start: the most useful thing for the current screen. */
+		private void startShortcut() {
+			if (mode.equals("duel")) {
+				callNative(() -> EpNativeActivity.dualScreenOpenPile(0x40)); // Extra Deck
+			} else if (mode.equals("deck")) {
+				for (Control c : controls)
+					if (c.role == R_SAVE && c.has(F_ENABLED))
+						click(c.index);
+			}
+		}
+
+		private boolean usable(View v) {
+			return v != null && v.getWindowToken() != null && v.isShown() && v.isEnabled();
+		}
+
+		private void press(View v, boolean hold) {
+			if (v.getParent() instanceof ListView) {
+				final ListView lv = (ListView) v.getParent();
+				final int pos = lv.getPositionForView(v);
+				if (pos != ListView.INVALID_POSITION)
+					lv.performItemClick(v, pos, lv.getItemIdAtPosition(pos));
+				return;
+			}
+			if (hold)
+				v.performLongClick();
+			else
+				v.performClick();
+		}
+
+		private void collect(View v, List<View> out) {
+			if (v.getVisibility() != View.VISIBLE || v == navRing)
+				return;
+			if (v.getParent() instanceof ListView || (v.isEnabled() && (v.hasOnClickListeners() || v.isLongClickable()))) {
+				out.add(v);
+				if (!(v instanceof ViewGroup) || v.hasOnClickListeners())
+					return; // a button and its label count once
+			}
+			if (v instanceof ViewGroup) {
+				final ViewGroup g = (ViewGroup) v;
+				for (int i = 0; i < g.getChildCount(); i++)
+					collect(g.getChildAt(i), out);
+			}
+		}
+
+		private List<View> candidates() {
+			final var out = new ArrayList<View>();
+			// with the picture viewer open, only it counts
+			collect(viewer.getVisibility() == View.VISIBLE ? viewer : navFrame, out);
+			final var visible = new ArrayList<View>();
+			final Rect r = new Rect();
+			for (View v : out)
+				if (v.isShown() && v.getGlobalVisibleRect(r) && r.width() > 0 && r.height() > 0)
+					visible.add(v);
+			return visible;
+		}
+
+		private Rect rectOf(View v) {
+			final int[] at = new int[2];
+			v.getLocationOnScreen(at);
+			return new Rect(at[0], at[1], at[0] + v.getWidth(), at[1] + v.getHeight());
+		}
+
+		private View nearest(Rect to) {
+			View best = null;
+			long bestScore = Long.MAX_VALUE;
+			for (View v : candidates()) {
+				final Rect r = rectOf(v);
+				final long score = to == null ? (long) r.top * 10000 + r.left
+						: (long) Math.pow(r.centerX() - to.centerX(), 2) + (long) Math.pow(r.centerY() - to.centerY(), 2);
+				if (score < bestScore) {
+					bestScore = score;
+					best = v;
+				}
+			}
+			return best;
+		}
+
+		private void move(String dir) {
+			if (!usable(navFocus)) {
+				navFocus = nearest(navLast.isEmpty() ? null : navLast);
+				return;
+			}
+			final Rect cur = rectOf(navFocus);
+			View best = null;
+			long bestScore = Long.MAX_VALUE;
+			for (View v : candidates()) {
+				if (v == navFocus)
+					continue;
+				final Rect r = rectOf(v);
+				final int dx = r.centerX() - cur.centerX(), dy = r.centerY() - cur.centerY();
+				final int along, across;
+				switch (dir) {
+					case "up": along = -dy; across = Math.abs(dx); break;
+					case "down": along = dy; across = Math.abs(dx); break;
+					case "left": along = -dx; across = Math.abs(dy); break;
+					default: along = dx; across = Math.abs(dy); break;
+				}
+				if (along <= dp(4))
+					continue;
+				// prefer what's straight ahead over what's merely close
+				final long score = (long) along + 3L * across;
+				if (score < bestScore) {
+					bestScore = score;
+					best = v;
+				}
+			}
+			if (best == null) {
+				// at the edge of a scrolled list: scroll it, the next press continues inside
+				scrollContent(dir.equals("up") ? -dp(160) : dir.equals("down") ? dp(160) : 0);
+				return;
+			}
+			navFocus = best;
+			best.requestRectangleOnScreen(new Rect(0, 0, best.getWidth(), best.getHeight()), false);
+		}
+
+		/** Right stick (and D-pad at the end of a list): scroll whatever is showing. */
+		private void scrollContent(int px) {
+			if (px == 0)
+				return;
+			for (View v : new View[]{cardsPanel, gridScroll, list, picker, homeView, themesView, cardView}) {
+				if (v == null || v.getVisibility() != View.VISIBLE)
+					continue;
+				if (v == cardsPanel)
+					v = cardsFlow.getParent() instanceof View ? (View) cardsFlow.getParent() : v;
+				if (v == cardView)
+					v = textScroll;
+				if (v instanceof ListView)
+					((ListView) v).smoothScrollBy(px, 0);
+				else
+					v.scrollBy(0, px);
+				return;
+			}
+		}
+
+		void updateRing() {
+			if (navRing == null)
+				return;
+			if (!navOn || !controller) {
+				navRing.setVisibility(View.GONE);
+				return;
+			}
+			if (!usable(navFocus))
+				navFocus = nearest(navLast.isEmpty() ? null : navLast);
+			if (navFocus == null) {
+				navRing.setVisibility(View.GONE);
+				return;
+			}
+			final Rect r = rectOf(navFocus);
+			navLast.set(r);
+			final int[] base = new int[2];
+			navFrame.getLocationOnScreen(base);
+			final int grow = dp(3);
+			final var lp = (FrameLayout.LayoutParams) navRing.getLayoutParams();
+			final int w = r.width() + 2 * grow, h = r.height() + 2 * grow;
+			final int x = r.left - base[0] - grow, y = r.top - base[1] - grow;
+			if (lp.width != w || lp.height != h || lp.leftMargin != x || lp.topMargin != y) {
+				lp.width = w;
+				lp.height = h;
+				lp.leftMargin = x;
+				lp.topMargin = y;
+				navRing.setLayoutParams(lp);
+			}
+			navRing.setVisibility(View.VISIBLE);
+		}
 		private boolean deckMoreOpen = false;
 		private int pickerKind = 0; // 0 none, 1 decks, 2 banlists (opened from the deck header)
 		private ScrollView gridScroll;
@@ -953,7 +1186,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			final var row = new LinearLayout(getContext());
 			row.setOrientation(LinearLayout.HORIZONTAL);
 			final var bg = new GradientDrawable();
-			bg.setCornerRadius(dp(12));
+			bg.setCornerRadius(dp(4));
 			bg.setStroke(dp(1), T.btnEdge);
 			row.setBackground(bg);
 			row.setPadding(dp(2), dp(2), dp(2), dp(2));
@@ -965,7 +1198,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				t.setPadding(dp(10), dp(6), dp(10), dp(6));
 				if (on) {
 					final var ob = new GradientDrawable();
-					ob.setCornerRadius(dp(10));
+					ob.setCornerRadius(dp(3));
 					ob.setColor(T.highlight);
 					t.setBackground(ob);
 				}
@@ -1005,7 +1238,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private GradientDrawable panelBg() {
 			final var d = new GradientDrawable();
 			d.setColor(T.panel);
-			d.setCornerRadius(dp(14));
+			d.setCornerRadius(dp(4));
 			d.setStroke(dp(1), T.border);
 			return d;
 		}
@@ -1020,11 +1253,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 		private Drawable buttonBg(boolean highlight) {
 			final var normal = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{T.btnTop, T.btnBottom});
-			normal.setCornerRadius(dp(12));
+			normal.setCornerRadius(dp(4));
 			normal.setStroke(dp(highlight ? 2 : 1), highlight ? T.highlight : T.btnEdge);
 			final var pressed = new GradientDrawable();
 			pressed.setColor(T.btnPressed);
-			pressed.setCornerRadius(dp(12));
+			pressed.setCornerRadius(dp(4));
 			pressed.setStroke(dp(2), T.highlight);
 			final var states = new StateListDrawable();
 			states.addState(new int[]{android.R.attr.state_pressed}, pressed);
@@ -1058,7 +1291,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				bg.setShape(GradientDrawable.OVAL);
 				g.setLayoutParams(new LinearLayout.LayoutParams(dp(22), dp(22)));
 			} else {
-				bg.setCornerRadius(dp(6));
+				bg.setCornerRadius(dp(2));
 				g.setPadding(dp(6), 0, dp(6), 0);
 				g.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(22)));
 			}
@@ -1115,7 +1348,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
 					| WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-			final int pad = dp(10);
+			final int pad = dp(6);
 			final var root = new LinearLayout(getContext());
 			root.setOrientation(LinearLayout.VERTICAL);
 			root.setBackground(new HexBackground(T, dp(34)));
@@ -1132,6 +1365,16 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			final var frame = new FrameLayout(getContext());
 			frame.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 			buildOverlays(frame);
+			navRing = new View(getContext());
+			final var ring = new GradientDrawable();
+			ring.setCornerRadius(dp(4));
+			ring.setStroke(dp(3), T.highlight);
+			navRing.setBackground(ring);
+			navRing.setVisibility(View.GONE);
+			frame.addView(navRing, new FrameLayout.LayoutParams(0, 0));
+			navFrame = frame;
+			frame.getViewTreeObserver().addOnGlobalLayoutListener(this::updateRing);
+			frame.getViewTreeObserver().addOnScrollChangedListener(this::updateRing);
 			setContentView(frame);
 
 			bindCard(true);
@@ -1164,7 +1407,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 		private void buildDeckHeader(LinearLayout root) {
 			deckHeader = panel();
-			deckHeader.setPadding(dp(14), dp(8), dp(14), dp(8));
+			deckHeader.setBackground(null); // the game screen already shows the deck's name and counts
+			deckHeader.setPadding(0, 0, 0, 0);
 			final var top = new LinearLayout(getContext());
 			top.setOrientation(LinearLayout.HORIZONTAL);
 			top.setGravity(Gravity.CENTER_VERTICAL);
@@ -1179,7 +1423,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			deckDirty.setPadding(dp(8), dp(3), dp(8), dp(3));
 			final var badge = new GradientDrawable();
 			badge.setColor(T.highlight);
-			badge.setCornerRadius(dp(10));
+			badge.setCornerRadius(dp(3));
 			deckDirty.setBackground(badge);
 			top.addView(deckDirty);
 			deckHeader.addView(top);
@@ -1188,7 +1432,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			deckHeader.addView(deckStats);
 			deckChips = new LinearLayout(getContext());
 			deckChips.setOrientation(LinearLayout.HORIZONTAL);
-			deckHeader.addView(deckChips, matchWrap(dp(6)));
+			deckHeader.addView(deckChips, matchWrap(0));
 			confirmRow = new LinearLayout(getContext());
 			confirmRow.setOrientation(LinearLayout.VERTICAL);
 			confirmText = label(14, T.highlight);
@@ -1324,7 +1568,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			buildThemes();
 
 			final var contentLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-			contentLp.topMargin = pad;
+			contentLp.topMargin = dp(6);
 			root.addView(content, contentLp);
 		}
 
@@ -1337,7 +1581,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			matchRow.setGravity(Gravity.CENTER_VERTICAL);
 			matchRow.setPadding(dp(12), dp(10), dp(12), dp(10));
 			final var mbg = new GradientDrawable();
-			mbg.setCornerRadius(dp(12));
+			mbg.setCornerRadius(dp(4));
 			mbg.setColor(T.panel);
 			mbg.setStroke(dp(1), T.border);
 			matchRow.setBackground(mbg);
@@ -1354,7 +1598,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			// a small pill switch
 			final var sw = new FrameLayout(getContext());
 			final var track = new GradientDrawable();
-			track.setCornerRadius(dp(14));
+			track.setCornerRadius(dp(4));
 			track.setColor(match ? T.highlight : Color.argb(70, 255, 255, 255));
 			sw.setBackground(track);
 			final var knob = new View(getContext());
@@ -1397,7 +1641,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				row.setGravity(Gravity.CENTER_VERTICAL);
 				row.setPadding(dp(10), dp(10), dp(10), dp(10));
 				final var bg = new GradientDrawable();
-				bg.setCornerRadius(dp(12));
+				bg.setCornerRadius(dp(4));
 				bg.setColor(theme.panel);
 				bg.setStroke(dp(theme == T ? 2 : 1), theme == T ? theme.highlight : theme.border);
 				row.setBackground(bg);
@@ -1448,7 +1692,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			actionsPanel.addView(pilesTitle, matchWrap(dp(8)));
 			pilesFlow = new FlowLayout(getContext(), dp(6));
 			actionsPanel.addView(pilesFlow, matchWrap(dp(4)));
-			root.addView(actionsPanel, matchWrap(dp(10)));
+			root.addView(actionsPanel, matchWrap(dp(6)));
 		}
 
 		private void buildPrompt(LinearLayout root) {
@@ -1464,7 +1708,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			promptText.setEllipsize(TextUtils.TruncateAt.END);
 			promptPanel.addView(promptText);
 			promptFlow = new FlowLayout(getContext(), dp(8));
-			promptPanel.addView(promptFlow, matchWrap(dp(10)));
+			promptPanel.addView(promptFlow, matchWrap(dp(6)));
 			root.addView(promptPanel, matchWrap(dp(8)));
 		}
 
@@ -1480,17 +1724,17 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			deckPanel.addView(cardRow);
 			findSection = new LinearLayout(getContext());
 			findSection.setOrientation(LinearLayout.VERTICAL);
-			findSection.addView(heading("Find cards"), matchWrap(dp(10)));
+			findSection.addView(heading("Find cards"), matchWrap(dp(6)));
 			filterFlow = new FlowLayout(getContext(), dp(6));
 			findSection.addView(filterFlow, matchWrap(dp(6)));
 			deckPanel.addView(findSection);
 			toolsSection = new LinearLayout(getContext());
 			toolsSection.setOrientation(LinearLayout.VERTICAL);
-			toolsSection.addView(heading("Deck"), matchWrap(dp(10)));
+			toolsSection.addView(heading("Deck"), matchWrap(dp(6)));
 			deckFlow = new FlowLayout(getContext(), dp(6));
 			toolsSection.addView(deckFlow, matchWrap(dp(6)));
 			deckPanel.addView(toolsSection);
-			root.addView(deckPanel, matchWrap(dp(10)));
+			root.addView(deckPanel, matchWrap(dp(6)));
 		}
 
 		private void buildBottomBar(LinearLayout root) {
@@ -1521,7 +1765,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			legend.setOrientation(LinearLayout.HORIZONTAL);
 			legend.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
 			bottom.addView(legend, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-			root.addView(bottom, matchWrap(dp(10)));
+			root.addView(bottom, matchWrap(dp(6)));
 		}
 
 		private void buildOverlays(FrameLayout frame) {
@@ -1678,7 +1922,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				tile.setTag(c);
 				final var frame = new FrameLayout(getContext());
 				final var bg = new GradientDrawable();
-				bg.setCornerRadius(dp(6));
+				bg.setCornerRadius(dp(2));
 				bg.setColor(c.code == 0 ? T.btnBottom : Color.argb(80, 0, 0, 0));
 				bg.setStroke(dp(c.selected ? 3 : 1), c.selected ? T.highlight : T.border);
 				frame.setBackground(bg);
@@ -1764,7 +2008,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				tabs[i].setTextColor(on ? T.btnText : T.subtle);
 				if (on) {
 					final var bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{T.btnTop, T.btnBottom});
-					bg.setCornerRadius(dp(10));
+					bg.setCornerRadius(dp(3));
 					bg.setStroke(dp(1), T.btnEdge);
 					tabs[i].setBackground(bg);
 				} else {
@@ -1904,7 +2148,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				final var who = new LinearLayout(getContext());
 				who.setOrientation(LinearLayout.HORIZONTAL);
 				final var whoBg = new GradientDrawable();
-				whoBg.setCornerRadius(dp(12));
+				whoBg.setCornerRadius(dp(4));
 				whoBg.setStroke(dp(1), T.btnEdge);
 				who.setBackground(whoBg);
 				who.setPadding(dp(2), dp(2), dp(2), dp(2));
@@ -1916,7 +2160,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					t.setPadding(dp(12), dp(6), dp(12), dp(6));
 					if (pilesOpponent == opp) {
 						final var on = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{T.btnTop, T.btnBottom});
-						on.setCornerRadius(dp(10));
+						on.setCornerRadius(dp(3));
 						t.setBackground(on);
 					}
 					t.setOnClickListener(v -> {
@@ -1977,6 +2221,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			bindDeckChips(editing);
 			if (editing && tab != 0)
 				bindGrid();
+			((View) deckName.getParent()).setVisibility(View.GONE);
+			deckStats.setVisibility(View.GONE);
 			if (deckInfo != null) {
 				deckName.setText(deckInfo.name.isEmpty() ? "Untitled deck" : deckInfo.name);
 				deckDirty.setVisibility(deckInfo.dirty ? View.VISIBLE : View.GONE);
@@ -2124,7 +2370,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			t.setEllipsize(TextUtils.TruncateAt.END);
 			t.setPadding(dp(10), dp(5), dp(10), dp(5));
 			final var bg = new GradientDrawable();
-			bg.setCornerRadius(dp(12));
+			bg.setCornerRadius(dp(4));
 			if (on)
 				bg.setColor(T.highlight);
 			bg.setStroke(dp(1), on ? T.highlight : T.btnEdge);
@@ -2154,8 +2400,19 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				lastKey = null;
 				bindControls();
 			}));
-			deckChips.addView(chip("\u270E " + (deckInfo.editName.isEmpty() ? "Name for Save as / Rename" : deckInfo.editName), false,
+			deckChips.addView(chip("\u270E " + (deckInfo.editName.isEmpty() ? "Name" : deckInfo.editName), false,
 					() -> callNative(EpNativeActivity::dualScreenEditDeckName)));
+			if (deckInfo.dirty) {
+				final var badge = label(12, T.onHighlight);
+				badge.setTypeface(Typeface.DEFAULT_BOLD);
+				badge.setText("\u25CF UNSAVED");
+				badge.setPadding(dp(8), dp(5), dp(8), dp(5));
+				final var bb = new GradientDrawable();
+				bb.setColor(T.highlight);
+				bb.setCornerRadius(dp(3));
+				badge.setBackground(bb);
+				deckChips.addView(badge);
+			}
 		}
 
 		/** A card picture tile with an optional count badge. */
@@ -2167,7 +2424,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			tile.setTag(code);
 			final var frame = new FrameLayout(getContext());
 			final var bg = new GradientDrawable();
-			bg.setCornerRadius(dp(6));
+			bg.setCornerRadius(dp(2));
 			bg.setColor(Color.argb(80, 0, 0, 0));
 			bg.setStroke(dp(selected ? 3 : 1), selected ? T.highlight : T.border);
 			frame.setBackground(bg);
@@ -2191,7 +2448,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				badge.setText("\u00D7" + count);
 				badge.setPadding(dp(5), dp(1), dp(5), dp(1));
 				final var bb = new GradientDrawable();
-				bb.setCornerRadius(dp(8));
+				bb.setCornerRadius(dp(3));
 				bb.setColor(T.highlight);
 				badge.setBackground(bb);
 				frame.addView(badge, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END));
@@ -2326,9 +2583,17 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			legend.removeAllViews();
 			if (!controller)
 				return;
-			addLegend("A", "Select");
-			addLegend("B", mode.equals("deck") ? "Add/Remove" : "Back");
-			addLegend("SELECT", "Tabs");
+			if (navOn) {
+				addLegend("\u271A", "Move");
+				addLegend("A", "Press");
+				addLegend("X", "Hold");
+				addLegend("B", "Field");
+			} else {
+				addLegend("A", "Select");
+				addLegend("B", mode.equals("deck") ? "Add/Remove" : "Back");
+				addLegend("\u271A", "Buttons");
+				addLegend("L2 R2", "Tabs");
+			}
 		}
 
 		private CharSequence lpLine(String who, int lp, int color, boolean right) {
@@ -2354,7 +2619,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			row.setGravity(Gravity.CENTER);
 			row.setPadding(dp(12), dp(6), dp(12), dp(6));
 			final var bg = new GradientDrawable();
-			bg.setCornerRadius(dp(20));
+			bg.setCornerRadius(dp(6));
 			if (current) {
 				bg.setColor(T.highlight);
 			} else if (pressable) {
@@ -2459,7 +2724,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				v.setTextColor(it.selected ? T.highlight : T.text);
 				if (it.selected) {
 					final var bg = new GradientDrawable();
-					bg.setCornerRadius(dp(10));
+					bg.setCornerRadius(dp(3));
 					bg.setColor(Color.argb(40, Color.red(T.highlight), Color.green(T.highlight), Color.blue(T.highlight)));
 					v.setBackground(bg);
 				} else {

@@ -515,6 +515,12 @@ public class EpNativeActivity extends NativeActivity {
 	}
 
 	@SuppressWarnings("unused")
+	public void dualScreenNav(String cmd) {
+		if (dualScreen != null)
+			dualScreen.nav(cmd);
+	}
+
+	@SuppressWarnings("unused")
 	public void dualScreenPadPressed(String which) {
 		if (dualScreen != null)
 			dualScreen.padPressed(which);
