@@ -71,6 +71,8 @@ public class EpNativeActivity extends NativeActivity {
 
 	public static native void dualScreenChat();
 
+	public static native void dualScreenSetKeyboard(boolean open);
+
 	private boolean use_windbot;
 
 	private StorageOperations storage;
@@ -295,6 +297,15 @@ public class EpNativeActivity extends NativeActivity {
 
 	@SuppressWarnings({"unused", "deprecation"})
 	public void showDialog(String current) {
+		// with the second screen up, type on its own keyboard instead of a popup over the game
+		if (dualScreen != null && dualScreen.showKeyboard(current))
+			return;
+		showSystemDialog(current);
+	}
+
+	/** Android's own keyboard in a small dialog (also reachable from the companion keyboard). */
+	@SuppressWarnings("deprecation")
+	void showSystemDialog(String current) {
 		var intent = new Intent();
 		intent.putExtra("current", current);
 		intent.setAction("INPUT_TEXT");
@@ -514,6 +525,12 @@ public class EpNativeActivity extends NativeActivity {
 	public void dualScreenCardImage(int code, byte[] image) {
 		if (dualScreen != null)
 			dualScreen.cardImage(code, image);
+	}
+
+	@SuppressWarnings("unused")
+	public void dualScreenKeyboardHint(int flags) {
+		if (dualScreen != null)
+			dualScreen.keyboardHint(flags);
 	}
 
 	@SuppressWarnings("unused")

@@ -818,6 +818,27 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		});
 	}
 
+	private volatile int keyboardFlags = 0;
+
+	void keyboardHint(int flags) {
+		keyboardFlags = flags;
+	}
+
+	/** Opens the companion keyboard if the second screen is showing; false = use Android's. */
+	boolean showKeyboard(String current) {
+		if (presentation == null)
+			return false;
+		final int flags = keyboardFlags;
+		keyboardFlags = 0;
+		ui.post(() -> {
+			if (presentation != null)
+				presentation.openKeyboard(nz(current), flags);
+			else
+				((EpNativeActivity) activity).showSystemDialog(nz(current));
+		});
+		return true;
+	}
+
 	void nav(String cmd) {
 		ui.post(() -> {
 			if (presentation != null)
@@ -1105,6 +1126,16 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				case "start":
 					startShortcut();
 					break;
+				case "kb:backspace":
+				case "kb:cancel":
+				case "kb:enter":
+				case "kb:left":
+				case "kb:right":
+				case "kb:page":
+				case "kb:shift":
+				case "kb:space":
+					kbCommand(cmd.substring(3));
+					break;
 				default:
 					if (cmd.startsWith("scroll ")) {
 						try {
@@ -1116,6 +1147,225 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			}
 			bindLegend();
 			updateRing();
+		}
+
+		/* ---- on-screen keyboard (replaces Android's popup while this screen is up) ---- */
+
+		private FrameLayout kb;
+		private TextView kbText;
+		private LinearLayout kbRows;
+		private final StringBuilder kbValue = new StringBuilder();
+		private int kbCursor = 0;
+		private boolean kbShift = false, kbSymbols = false, kbPassword = false, kbAccepting = false;
+		private String kbOriginal = "";
+
+		private void buildKeyboard(FrameLayout frame) {
+			kb = new FrameLayout(getContext());
+			kb.setBackgroundColor(Color.argb(250, 0, 0, 0));
+			kb.setClickable(true); // nothing underneath reacts while typing
+			kb.setVisibility(View.GONE);
+			final var col = new LinearLayout(getContext());
+			col.setOrientation(LinearLayout.VERTICAL);
+			col.setPadding(dp(8), dp(8), dp(8), dp(8));
+			final var field = new LinearLayout(getContext());
+			field.setOrientation(LinearLayout.HORIZONTAL);
+			field.setGravity(Gravity.CENTER_VERTICAL);
+			final var fieldBg = new GradientDrawable();
+			fieldBg.setColor(T.panel);
+			fieldBg.setStroke(dp(2), T.highlight);
+			fieldBg.setCornerRadius(dp(3));
+			field.setBackground(fieldBg);
+			field.setPadding(dp(12), dp(10), dp(12), dp(10));
+			kbText = label(22, T.text);
+			kbText.setSingleLine(true);
+			kbText.setEllipsize(TextUtils.TruncateAt.START);
+			field.addView(kbText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			col.addView(field);
+			final var help = label(12, T.subtle);
+			help.setText("Y enter • B delete • X cancel • L/R move • L2 symbols • R2 shift • Select space");
+			col.addView(help, matchWrap(dp(4)));
+			kbRows = new LinearLayout(getContext());
+			kbRows.setOrientation(LinearLayout.VERTICAL);
+			col.addView(kbRows, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+			kb.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			frame.addView(kb, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+		}
+
+		void openKeyboard(String current, int flags) {
+			kbOriginal = current;
+			kbValue.setLength(0);
+			kbValue.append(current);
+			kbCursor = kbValue.length();
+			kbPassword = (flags & 1) != 0;
+			kbSymbols = (flags & 2) != 0; // number boxes open on the page with the digits
+			kbShift = false;
+			kbAccepting = true;
+			viewer.setVisibility(View.GONE);
+			kb.setVisibility(View.VISIBLE);
+			kb.bringToFront();
+			navRing.bringToFront();
+			renderKeyboard();
+			callNative(() -> EpNativeActivity.dualScreenSetKeyboard(true));
+			// the controller starts on the keys
+			navOn = true;
+			navFocus = null;
+			ui.post(() -> {
+				navFocus = nearest(null);
+				updateRing();
+			});
+		}
+
+		private void closeKeyboard(boolean accept) {
+			if (!kbAccepting)
+				return;
+			kbAccepting = false;
+			kb.setVisibility(View.GONE);
+			callNative(() -> EpNativeActivity.dualScreenSetKeyboard(false));
+			final String text = accept ? kbValue.toString() : kbOriginal;
+			// same answer the system dialog gives: fills the game's box, enter on accept
+			EpNativeActivity.putMessageBoxResult(text, accept);
+			navFocus = null;
+			updateRing();
+		}
+
+		private void kbCommand(String c) {
+			if (kb == null || kb.getVisibility() != View.VISIBLE)
+				return;
+			switch (c) {
+				case "backspace":
+					if (kbCursor > 0) {
+						kbValue.deleteCharAt(kbCursor - 1);
+						kbCursor--;
+					}
+					break;
+				case "cancel": closeKeyboard(false); return;
+				case "enter": closeKeyboard(true); return;
+				case "left": kbCursor = Math.max(0, kbCursor - 1); break;
+				case "right": kbCursor = Math.min(kbValue.length(), kbCursor + 1); break;
+				case "page": kbSymbols = !kbSymbols; renderKeyboard(); break;
+				case "shift": kbShift = !kbShift; renderKeyboard(); break;
+				case "space": kbType(" "); return;
+				default: break;
+			}
+			updateKbText();
+		}
+
+		private void kbType(String s) {
+			kbValue.insert(kbCursor, s);
+			kbCursor += s.length();
+			if (kbShift && !kbSymbols) {
+				kbShift = false; // one capital, like a phone keyboard
+				renderKeyboard();
+			}
+			updateKbText();
+		}
+
+		private void updateKbText() {
+			final String shown;
+			if (kbPassword) {
+				final var sb = new StringBuilder();
+				for (int i = 0; i < kbValue.length(); i++)
+					sb.append('\u2022');
+				shown = sb.toString();
+			} else {
+				shown = kbValue.toString();
+			}
+			final var sb = new SpannableStringBuilder(shown.substring(0, kbCursor));
+			final int caret = sb.length();
+			sb.append('\u258F');
+			sb.setSpan(new ForegroundColorSpan(T.highlight), caret, caret + 1, 0);
+			sb.append(shown.substring(kbCursor));
+			kbText.setText(sb);
+		}
+
+		private void renderKeyboard() {
+			final String focused = navFocus instanceof TextView ? String.valueOf(((TextView) navFocus).getText()) : null;
+			kbRows.removeAllViews();
+			final String[][] letters = {
+					{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
+					{"q", "w", "e", "r", "t", "y", "u", "i", "o", "p"},
+					{"a", "s", "d", "f", "g", "h", "j", "k", "l", "-"},
+					{"\u21E7", "z", "x", "c", "v", "b", "n", "m", "'", "\u232B"}};
+			final String[][] symbols = {
+					{"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
+					{"@", "#", "$", "%", "&", "*", "+", "=", "(", ")"},
+					{"!", "?", "\"", ":", ";", "/", "_", "<", ">", "~"},
+					{"[", "]", "{", "}", "\\", "|", "^", "`", ".", "\u232B"}};
+			for (String[] row : kbSymbols ? symbols : letters) {
+				final var line = new LinearLayout(getContext());
+				line.setOrientation(LinearLayout.HORIZONTAL);
+				for (String k : row)
+					line.addView(key(k), keyLp(1f));
+				kbRows.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+			}
+			final var last = new LinearLayout(getContext());
+			last.setOrientation(LinearLayout.HORIZONTAL);
+			last.addView(key(kbSymbols ? "ABC" : "?123"), keyLp(1.4f));
+			last.addView(key("\uD83C\uDF10"), keyLp(1f));
+			last.addView(key(","), keyLp(1f));
+			last.addView(key("space"), keyLp(3.6f));
+			last.addView(key("."), keyLp(1f));
+			last.addView(key("\u25C0"), keyLp(1f));
+			last.addView(key("\u25B6"), keyLp(1f));
+			last.addView(key("\u23CE"), keyLp(1.6f));
+			kbRows.addView(last, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+			updateKbText();
+			// keep the highlight on the same key after switching page or case
+			if (focused != null && navOn) {
+				ui.post(() -> {
+					for (View v : candidates())
+						if (v instanceof TextView && String.valueOf(((TextView) v).getText()).equalsIgnoreCase(focused)) {
+							navFocus = v;
+							break;
+						}
+					updateRing();
+				});
+			}
+		}
+
+		private LinearLayout.LayoutParams keyLp(float weight) {
+			final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight);
+			lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+			return lp;
+		}
+
+		private View key(String k) {
+			final boolean upper = kbShift && !kbSymbols && k.length() == 1 && Character.isLetter(k.charAt(0));
+			final String label = upper ? k.toUpperCase(Locale.ROOT) : k;
+			final var t = label(k.length() > 2 ? 14 : 19, T.btnText);
+			t.setTypeface(Typeface.DEFAULT_BOLD);
+			t.setGravity(Gravity.CENTER);
+			t.setText(label);
+			final boolean special = k.length() > 1 || k.equals("\u21E7") || k.equals("\u232B");
+			final var bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+					special ? new int[]{T.btnBottom, T.btnBottom} : new int[]{T.btnTop, T.btnBottom});
+			bg.setCornerRadius(dp(3));
+			bg.setStroke(dp(1), k.equals("\u23CE") || (k.equals("\u21E7") && kbShift) ? T.highlight : T.btnEdge);
+			t.setBackground(bg);
+			t.setOnClickListener(v -> {
+				switch (k) {
+					case "\u21E7": kbCommand("shift"); break;
+					case "\u232B": kbCommand("backspace"); break;
+					case "?123":
+					case "ABC": kbCommand("page"); break;
+					case "space": kbType(" "); break;
+					case "\u25C0": kbCommand("left"); break;
+					case "\u25B6": kbCommand("right"); break;
+					case "\u23CE": kbCommand("enter"); break;
+					case "\uD83C\uDF10": {
+						// Android's keyboard (other languages, voice): hand the text over
+						final String text = kbValue.toString();
+						kbAccepting = false;
+						kb.setVisibility(View.GONE);
+						callNative(() -> EpNativeActivity.dualScreenSetKeyboard(false));
+						((EpNativeActivity) activity).showSystemDialog(text);
+						updateRing();
+						break;
+					}
+					default: kbType(label); break;
+				}
+			});
+			return t;
 		}
 
 		/** Start: the most useful thing for the current screen. */
@@ -1165,7 +1415,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private List<View> candidates() {
 			final var out = new ArrayList<View>();
 			// with the picture viewer open, only it counts
-			collect(viewer.getVisibility() == View.VISIBLE ? viewer : navFrame, out);
+			collect(kb != null && kb.getVisibility() == View.VISIBLE ? kb
+					: viewer.getVisibility() == View.VISIBLE ? viewer : navFrame, out);
 			final var visible = new ArrayList<View>();
 			final Rect r = new Rect();
 			for (View v : out)
@@ -1499,6 +1750,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			navRing.setVisibility(View.GONE);
 			frame.addView(navRing, new FrameLayout.LayoutParams(0, 0));
 			navFrame = frame;
+			buildKeyboard(frame);
 			frame.getViewTreeObserver().addOnGlobalLayoutListener(this::updateRing);
 			frame.getViewTreeObserver().addOnScrollChangedListener(this::updateRing);
 			setContentView(frame);
