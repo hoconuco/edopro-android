@@ -216,6 +216,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	private CardState cardState = null;
 	private boolean controller = false;
 	private String cardListKind = "", cardListTitle = "";
+	private boolean fieldCancel = false;
 	private final ArrayList<CardEntry> cardList = new ArrayList<>();
 	private final android.util.LruCache<Integer, Bitmap> thumbs = new android.util.LruCache<>(220);
 	private final java.util.HashSet<Integer> thumbsPending = new java.util.HashSet<>();
@@ -601,6 +602,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final var newResults = new ArrayList<Integer>();
 		int newResultCount = 0;
 		String listKind = "", listTitle = "";
+		boolean newFieldCancel = false;
 		DeckInfo newDeckInfo = null;
 		CardState newCardState = null;
 		String newMode = "menu";
@@ -648,6 +650,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 						newDeckInfo = d;
 						break;
 					}
+					case "fieldcancel":
+						newFieldCancel = true;
+						break;
 					case "cardlist":
 						listKind = f[1];
 						listTitle = f[2];
@@ -714,6 +719,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final DeckInfo fDeck = newDeckInfo;
 		final CardState fCard = newCardState;
 		final String fListKind = listKind, fListTitle = listTitle;
+		final boolean fFieldCancel = newFieldCancel;
 		final int fResultCount = newResultCount;
 		ui.post(() -> {
 			if (!backgroundSent)
@@ -745,6 +751,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			results.addAll(newResults);
 			resultCount = fResultCount;
 			cardListKind = fListKind;
+			fieldCancel = fFieldCancel;
 			cardListTitle = fListTitle;
 			cardList.clear();
 			cardList.addAll(newCards);
@@ -2535,7 +2542,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			for (CardEntry c : cardList)
 				if (c.selected)
 					selected++;
-			final boolean picking = cardListKind.equals("select");
+			final boolean picking = cardListKind.equals("select") || cardListKind.equals("field");
 			cardsTitle.setText(cardListTitle.isEmpty() ? (picking ? "Choose a card" : "Cards") : cardListTitle
 					+ (selected > 0 ? "  •  " + selected + " selected" : ""));
 			final int w = dp(88), h = dp(128);
@@ -2686,7 +2693,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				key.append(',').append(dc[0]).append(':').append(dc[1]);
 			for (Integer r : results)
 				key.append(';').append(r);
-			key.append("|L").append(cardListKind).append(cardListTitle);
+			key.append("|L").append(cardListKind).append(cardListTitle).append(fieldCancel);
 			for (CardEntry c : cardList)
 				key.append('|').append(c.code).append(c.selected ? '*' : ' ');
 			if (deckInfo != null)
@@ -2850,6 +2857,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				// picking cards: OK / Finish go next to the grid's title, no separate box
 				for (Control c : asks)
 					cardsButtons.addView(button(c, 15, true));
+				if (fieldCancel)
+					cardsButtons.addView(button("\u2715 Don't activate", 15, false, false, true, null,
+							() -> callNative(() -> EpNativeActivity.dualScreenPickCard(-1, false))));
 				show(promptPanel, false);
 				return;
 			}
