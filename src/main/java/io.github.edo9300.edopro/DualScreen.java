@@ -1057,7 +1057,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		@Override
 		protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
 			final int maxWidth = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
-			int x = 0, y = 0, lineHeight = 0;
+			int x = 0, y = 0, lineHeight = 0, widest = 0;
 			for (int i = 0; i < getChildCount(); i++) {
 				final View child = getChildAt(i);
 				if (child.getVisibility() == GONE)
@@ -1070,9 +1070,13 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					lineHeight = 0;
 				}
 				x += child.getMeasuredWidth() + gap;
+				widest = Math.max(widest, x - gap);
 				lineHeight = Math.max(lineHeight, child.getMeasuredHeight());
 			}
-			setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), y + lineHeight + getPaddingTop() + getPaddingBottom());
+			// wrap_content: only as wide as the buttons, so a row can hold two flows side by side
+			final int w = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(widthMeasureSpec)
+					: Math.min(MeasureSpec.getSize(widthMeasureSpec), widest + getPaddingLeft() + getPaddingRight());
+			setMeasuredDimension(w, y + lineHeight + getPaddingTop() + getPaddingBottom());
 		}
 
 		@Override
@@ -2264,6 +2268,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 		private void buildDeckPanel(LinearLayout root) {
 			deckPanel = panel();
+			deckPanel.setPadding(dp(8), dp(6), dp(8), dp(6));
 			// top: the card's name and copies
 			cardCount = label(16, T.text);
 			cardCount.setSingleLine(true);
@@ -2278,11 +2283,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			filterFlow = new FlowLayout(getContext(), dp(6));
 			filterFlow.align = -1;
 			findSection.addView(filterFlow);
-			actionRow.addView(findSection, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			actionRow.addView(findSection, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+			actionRow.addView(new View(getContext()), new LinearLayout.LayoutParams(0, 1, 1f));
 			cardFlow = new FlowLayout(getContext(), dp(6));
 			cardFlow.align = 1;
-			actionRow.addView(cardFlow, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-			deckPanel.addView(actionRow, matchWrap(dp(8)));
+			actionRow.addView(cardFlow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+			deckPanel.addView(actionRow, matchWrap(dp(4)));
 			toolsSection = new LinearLayout(getContext());
 			toolsSection.setOrientation(LinearLayout.VERTICAL);
 			toolsSection.addView(heading("Deck"), matchWrap(dp(6)));
@@ -2967,11 +2973,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				if (cardState.limit == 0)
 					sb.append("  Forbidden");
 				cardCount.setText(sb);
-				cardFlow.addView(button("\uFF0B SIDE", 16, false, false, cardState.canAdd, null,
+				cardFlow.addView(button("\uFF0B SIDE", 15, true, false, cardState.canAdd, null,
 						() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(1, 0))));
-				cardFlow.addView(button("\uFF0B ADD", 16, false, true, cardState.canAdd, null,
+				cardFlow.addView(button("\uFF0B ADD", 15, true, true, cardState.canAdd, null,
 						() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(0, 0))));
-				cardFlow.addView(button("\uFF0D REMOVE", 16, false, false, inDeck + cardState.inSide > 0, null,
+				cardFlow.addView(button("\uFF0D REMOVE", 15, true, false, inDeck + cardState.inSide > 0, null,
 						() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(2, 0))));
 			} else {
 				cardCount.setText(mode.equals("side") ? "Side deck: tap cards on the top screen to swap them" : "");
@@ -2987,16 +2993,16 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				for (Item it : cardTypes)
 					if (it.selected && it.index > 0)
 						cat = it.name;
-				filterFlow.addView(button("\u25A4 " + (cat == null ? "Category" : cat) + " \u25BE", 14, true, cat != null, true, null, () -> {
+				filterFlow.addView(button("\u25A4 " + (cat == null ? "Category" : cat) + " \u25BE", 15, true, cat != null, true, null, () -> {
 					pickerKind = pickerKind == 3 ? 0 : 3;
 					lastKey = null;
 					bindControls();
 				}));
-				filterFlow.addView(button("\uD83D\uDD0D Search", 14, true, false, true, null,
+				filterFlow.addView(button("\uD83D\uDD0D Search", 15, true, false, true, null,
 						() -> callNative(EpNativeActivity::dualScreenSearch)));
 				for (Control c : tools)
 					if (c.role == R_FILTER)
-						filterFlow.addView(button("\u21BA Reset", 14, true, false, c.has(F_ENABLED), null, () -> click(c.index)));
+						filterFlow.addView(button("\u21BA Reset", 15, true, false, c.has(F_ENABLED), null, () -> click(c.index)));
 			}
 
 			/* the editor's own buttons; Save glows while there are unsaved changes */
