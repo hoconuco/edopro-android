@@ -556,6 +556,12 @@ public class EpNativeActivity extends NativeActivity {
 	}
 
 	@SuppressWarnings("unused")
+	/** The game's skin was reloaded and dropped our backgrounds: paint them again. */
+	public void dualScreenRefreshBackground() {
+		if (dualScreen != null)
+			dualScreen.applyGameBackground();
+	}
+
 	public void dualScreenNextTab() {
 		if (dualScreen != null)
 			dualScreen.nextTab();
