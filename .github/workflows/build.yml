@@ -11,10 +11,12 @@ jobs:
       run: |
         mkdir -p libs
         curl --retry 5 --connect-timeout 30 --location -o libs/libWindbot.aar https://github.com/ProjectIgnis/windbot/releases/download/20250412/libWindbot.aar
+    # keeps Gradle's downloads between runs: fewer trips to Maven Central (which sometimes answers 429)
+    - uses: gradle/actions/setup-gradle@v4
     - name: Compile Java
       run: |
         echo "sdk.dir=$ANDROID_HOME" > local.properties
-        ./gradlew --no-daemon compileReleaseJavaWithJavac
+        for try in 1 2 3; do ./gradlew compileReleaseJavaWithJavac && exit 0; echo "retrying in 30 s"; sleep 30; done; exit 1
   build-apk:
     needs: java-check
     runs-on: ubuntu-24.04
@@ -69,9 +71,10 @@ jobs:
     - name: Bundle game data (forks without deploy secrets)
       if: ${{ env.DEPLOY_TOKEN == '' }}
       run: ./ci/fork-assets.sh
+    - uses: gradle/actions/setup-gradle@v4
     - name: Build base apk
       run: |
-       ./gradlew assemble
+       for try in 1 2 3; do ./gradlew assemble && break; [ $try = 3 ] && exit 1; echo "retrying in 30 s"; sleep 30; done
        ./ci/sign-apk.sh EDOPro-release-base.apk
     - name: Save the newly created fork signing key
       if: ${{ hashFiles('.fork-keystore-created') != '' }}
