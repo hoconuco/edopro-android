@@ -111,8 +111,8 @@ abstract class DsBase extends Presentation {
 	FrameLayout contentFrame;
 	String lastPhase = "";
 	String lastChoiceKey = "";
-	FlowLayout actionsFlow, duelFlow, pilesFlow;
-	TextView statusSelf, statusOpp, statusTurn, actionsTitle, pilesTitle;
+	FlowLayout actionsFlow;
+	TextView statusSelf, statusOpp, statusTurn;
 	// deck editor
 	LinearLayout deckHeader, deckPanel, confirmRow;
 	TextView deckName, deckStats, deckDirty, cardCount, confirmText;
@@ -143,7 +143,6 @@ abstract class DsBase extends Presentation {
 	LinearLayout cardsButtons;
 	View chatBar;
 	boolean pilesOpponent = false;
-	boolean moreOpen = false;
 	// controller navigation of this screen
 	boolean navOn = false;
 	View navRing, navFocus;

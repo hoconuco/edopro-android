@@ -144,15 +144,8 @@ abstract class DsDuel extends DsChoice {
 
 	void buildActions(LinearLayout root) {
 		actionsPanel = panel();
-		actionsTitle = heading("Actions");
-		actionsTitle.setVisibility(View.GONE);
 		actionsFlow = new FlowLayout(getContext(), dp(8));
 		actionsPanel.addView(actionsFlow, matchWrap(dp(6)));
-		duelFlow = new FlowLayout(getContext(), dp(6));
-		actionsPanel.addView(duelFlow, matchWrap(dp(8)));
-		pilesTitle = heading("View");
-		pilesTitle.setVisibility(View.GONE);
-		pilesFlow = new FlowLayout(getContext(), dp(6));
 		pilesRow = new LinearLayout(getContext());
 		pilesRow.setOrientation(LinearLayout.HORIZONTAL);
 		actionsPanel.addView(pilesRow, matchWrap(dp(2)));
@@ -187,10 +180,7 @@ abstract class DsDuel extends DsChoice {
 			}
 			actionsFlow.addView(button(c, 16, false));
 		}
-		actionsTitle.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
 		actionsFlow.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
-		duelFlow.removeAllViews();
-		duelFlow.setVisibility(View.GONE);
 		// Duel tools: one even row under the life points
 		toolsRow.removeAllViews();
 		final List<Control> chain = new ArrayList<>(), more = new ArrayList<>();
@@ -211,7 +201,6 @@ abstract class DsDuel extends DsChoice {
 			toolsRow.addView(v, lp);
 		}
 		toolsRow.setVisibility(!tools.isEmpty() && !asking ? View.VISIBLE : View.GONE);
-		pilesFlow.removeAllViews();
 		pilesRow.removeAllViews();
 		if (duel) {
 			// whose cards, then which pile: each one opens straight away
@@ -266,7 +255,6 @@ abstract class DsDuel extends DsChoice {
 		}
 		// Card actions always show; piles wait while a question is open
 		pilesRow.setVisibility(duel && !asking ? View.VISIBLE : View.GONE);
-		pilesFlow.setVisibility(View.GONE);
 		show(actionsPanel, !fullList && (!actions.isEmpty() || (duel && !asking)));
 	}
 
