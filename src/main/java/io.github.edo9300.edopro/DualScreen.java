@@ -211,6 +211,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	private boolean panelShown = false;
 	private final ArrayList<String> prompts = new ArrayList<>();
 	private final ArrayList<Control> controls = new ArrayList<>();
+	private String settingsRaw = "";
 	private final ArrayList<Item> decks = new ArrayList<>(), banlists = new ArrayList<>(), cardTypes = new ArrayList<>();
 	private DeckInfo deckInfo = null;
 	private final ArrayList<int[]> deckCards = new ArrayList<>(); // {section, code}
@@ -601,6 +602,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final var newDecks = new ArrayList<Item>();
 		final var newBanlists = new ArrayList<Item>();
 		final var newTypes = new ArrayList<Item>();
+		final var newSettings = new StringBuilder();
 		final var newCards = new ArrayList<CardEntry>();
 		final var newDeckCards = new ArrayList<int[]>();
 		final var newResults = new ArrayList<Integer>();
@@ -690,6 +692,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					case "lfitem":
 						newBanlists.add(item(f));
 						break;
+					case "setting":
+						newSettings.append(line).append('\n');
+						break;
 					case "typeitem":
 						newTypes.add(item(f));
 						break;
@@ -752,6 +757,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			banlists.addAll(newBanlists);
 			cardTypes.clear();
 			cardTypes.addAll(newTypes);
+			settingsRaw = newSettings.toString();
 			deckInfo = fDeck;
 			cardState = fCard;
 			deckCards.clear();
@@ -1288,7 +1294,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private LineAdapter lineAdapter;
 		private ItemAdapter itemAdapter;
 		// menu
-		private ScrollView homeView, themesView;
+		private ScrollView homeView, themesView, settingsView;
+		private LinearLayout settingsList;
+		private String settingsBuilt = null;
+		private int settingsOpenCombo = -1;
 		private FlowLayout homeFlow;
 		private LinearLayout themesList;
 		// duel
@@ -1819,7 +1828,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private void scrollContent(int px) {
 			if (px == 0)
 				return;
-			for (View v : new View[]{cardsPanel, gridScroll, list, picker, homeView, themesView, cardView}) {
+			for (View v : new View[]{cardsPanel, gridScroll, list, picker, homeView, themesView, settingsView, cardView}) {
 				if (v == null || v.getVisibility() != View.VISIBLE)
 					continue;
 				if (v == cardsPanel)
@@ -2318,6 +2327,14 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			themesView.addView(themesList);
 			content.addView(themesView, new FrameLayout.LayoutParams(fill));
 			buildThemes();
+
+			/* the game's settings (gear menu), grouped by its pages */
+			settingsView = new ScrollView(getContext());
+			settingsList = new LinearLayout(getContext());
+			settingsList.setOrientation(LinearLayout.VERTICAL);
+			settingsList.setPadding(dp(2), 0, dp(2), dp(12));
+			settingsView.addView(settingsList);
+			content.addView(settingsView, new FrameLayout.LayoutParams(fill));
 
 			// tiny line saying what the game waits for: lets a photo of a stuck screen explain itself
 			debugLine = label(10, T.subtle);
@@ -2887,10 +2904,157 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			choiceCardsScroll.post(cardsFlow::requestLayout);
 		}
 
+		private void buildSettings() {
+			settingsBuilt = settingsRaw;
+			settingsList.removeAllViews();
+			if (settingsRaw.isEmpty()) {
+				final var t = label(15, T.subtle);
+				t.setText("Settings will appear here");
+				settingsList.addView(t, matchWrap(dp(12)));
+				return;
+			}
+			String group = null;
+			for (String line : settingsRaw.split("\n")) {
+				final String[] f = line.split("\t", -1);
+				if (f.length < 6)
+					continue;
+				final int idx;
+				try {
+					idx = Integer.parseInt(f[1]);
+				} catch (NumberFormatException e) {
+					continue;
+				}
+				final String kind = f[2], g = f[3], name = f[4], value = f[5];
+				if (!g.equals(group)) {
+					group = g;
+					final var h = heading(g.isEmpty() ? "Settings" : g);
+					settingsList.addView(h, matchWrap(dp(group == null ? 4 : 14)));
+				}
+				settingsList.addView(settingRow(idx, kind, name, value, f.length > 6 ? f[6] : ""), matchWrap(dp(6)));
+			}
+		}
+
+		private void setSetting(int idx, int value) {
+			callNative(() -> EpNativeActivity.dualScreenSetting(idx, value));
+		}
+
+		private View settingRow(int idx, String kind, String name, String value, String extra) {
+			final var row = new LinearLayout(getContext());
+			row.setOrientation(LinearLayout.VERTICAL);
+			final var bg = new GradientDrawable();
+			bg.setColor(T.btnBottom);
+			bg.setCornerRadius(dp(4));
+			bg.setStroke(dp(1), T.border);
+			row.setBackground(bg);
+			row.setPadding(dp(12), dp(8), dp(12), dp(8));
+			row.setMinimumHeight(dp(50));
+			final var top = new LinearLayout(getContext());
+			top.setOrientation(LinearLayout.HORIZONTAL);
+			top.setGravity(Gravity.CENTER_VERTICAL);
+			final var label = label(15, T.text);
+			label.setText(name);
+			top.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			row.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+			int v = 0;
+			try {
+				v = Integer.parseInt(value);
+			} catch (NumberFormatException ignored) {
+			}
+			final int cur = v;
+			switch (kind) {
+				case "check": {
+					// an on/off switch; the whole row toggles it
+					final var pill = label(13, cur != 0 ? T.onHighlight : T.subtle);
+					pill.setTypeface(Typeface.DEFAULT_BOLD);
+					pill.setText(cur != 0 ? "ON" : "OFF");
+					pill.setGravity(Gravity.CENTER);
+					pill.setPadding(dp(14), dp(5), dp(14), dp(5));
+					final var pb = new GradientDrawable();
+					pb.setCornerRadius(dp(20));
+					if (cur != 0)
+						pb.setColor(T.highlight);
+					else
+						pb.setStroke(dp(1), T.btnEdge);
+					pill.setBackground(pb);
+					top.addView(pill);
+					row.setOnClickListener(x -> setSetting(idx, cur != 0 ? 0 : 1));
+					break;
+				}
+				case "combo": {
+					final String[] items = extra.split("\u001f", -1);
+					final var now = label(14, T.highlight);
+					now.setTypeface(Typeface.DEFAULT_BOLD);
+					now.setText((cur >= 0 && cur < items.length ? items[cur] : "") + "  \u25BE");
+					top.addView(now);
+					row.setOnClickListener(x -> {
+						settingsOpenCombo = settingsOpenCombo == idx ? -1 : idx;
+						settingsBuilt = null;
+						bindTabs();
+					});
+					if (settingsOpenCombo == idx) {
+						final var choices = new FlowLayout(getContext(), dp(6));
+						choices.align = -1;
+						for (int i = 0; i < items.length; i++) {
+							final int which = i;
+							choices.addView(button(items[i], 14, true, i == cur, true, null, () -> {
+								settingsOpenCombo = -1;
+								setSetting(idx, which);
+							}));
+						}
+						row.addView(choices, matchWrap(dp(8)));
+					}
+					break;
+				}
+				case "slider": {
+					int min = 0, max = 100;
+					try {
+						final String[] mm = extra.split(",");
+						min = Integer.parseInt(mm[0]);
+						max = Integer.parseInt(mm[1]);
+					} catch (RuntimeException ignored) {
+					}
+					final int fMin = min, fMax = Math.max(min + 1, max);
+					final var shown = label(14, T.highlight);
+					shown.setTypeface(Typeface.DEFAULT_BOLD);
+					shown.setText(String.valueOf(cur));
+					top.addView(shown);
+					final var bar = new android.widget.SeekBar(getContext());
+					bar.setMax(fMax - fMin);
+					bar.setProgress(cur - fMin);
+					bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+						@Override
+						public void onProgressChanged(android.widget.SeekBar s, int p, boolean user) {
+							shown.setText(String.valueOf(p + fMin));
+						}
+
+						@Override
+						public void onStartTrackingTouch(android.widget.SeekBar s) {
+						}
+
+						@Override
+						public void onStopTrackingTouch(android.widget.SeekBar s) {
+							setSetting(idx, s.getProgress() + fMin);
+						}
+					});
+					row.addView(bar, matchWrap(dp(6)));
+					break;
+				}
+				default: { // a button inside the settings
+					label.setTextColor(T.btnText);
+					label.setTypeface(Typeface.DEFAULT_BOLD);
+					label.setGravity(Gravity.CENTER);
+					row.setOnClickListener(x -> setSetting(idx, 0));
+					break;
+				}
+			}
+			Fx.pressable(row);
+			return row;
+		}
+
 		private String[] tabNames() {
 			switch (mode) {
 				case "deck": return new String[]{"Card", "Search", "Deck"};
-				case "menu": return new String[]{"Home", "Themes", "Card"};
+				case "menu": return new String[]{"Home", "Themes", "Settings"};
 				default: return new String[]{"Card", "Duel log", "Chat"};
 			}
 		}
@@ -2906,7 +3070,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				return;
 			final boolean deck = mode.equals("deck"), menu = mode.equals("menu");
 			final boolean showPicker = deck && pickerKind != 0;
-			final boolean showCard = (menu ? tab == 2 : tab == 0) && !showPicker;
+			final boolean showCard = !menu && tab == 0 && !showPicker;
+			final boolean showSettings = menu && tab == 2;
 			final boolean showLines = !deck && !menu && tab != 0;
 			final boolean showGrid = deck && tab != 0 && !showPicker;
 			// (the picker replaces whatever tab is showing)
@@ -2918,6 +3083,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			picker.setVisibility(showPicker && !cards ? View.VISIBLE : View.GONE);
 			homeView.setVisibility(menu && tab == 0 && !cards ? View.VISIBLE : View.GONE);
 			themesView.setVisibility(menu && tab == 1 && !cards ? View.VISIBLE : View.GONE);
+			settingsView.setVisibility(showSettings && !cards ? View.VISIBLE : View.GONE);
+			if (showSettings && !settingsRaw.equals(settingsBuilt))
+				buildSettings();
 			if (showLines)
 				lineAdapter.setLines(tab == 2 ? chat : log);
 			// chat: a box to type into, pinned under the messages
@@ -2999,7 +3167,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				key.append(',').append(dc[0]).append(':').append(dc[1]);
 			for (Integer r : results)
 				key.append(';').append(r);
-			key.append("|L").append(cardListKind).append(cardListTitle).append(fieldCancel);
+			key.append("|L").append(cardListKind).append(cardListTitle).append(fieldCancel).append(settingsRaw.hashCode());
 			for (CardEntry c : cardList)
 				key.append('|').append(c.code).append(c.selected ? '*' : ' ');
 			if (deckInfo != null)
