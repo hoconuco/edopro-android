@@ -1198,9 +1198,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private FlowLayout homeFlow;
 		private LinearLayout themesList;
 		// duel
-		private LinearLayout status, actionsPanel, promptPanel, phaseRow;
-		private FlowLayout actionsFlow, duelFlow, pilesFlow, promptFlow;
-		private TextView promptText, statusSelf, statusOpp, statusTurn, actionsTitle, pilesTitle;
+		private LinearLayout status, actionsPanel, phaseRow;
+		private FlowLayout actionsFlow, duelFlow, pilesFlow;
+		private TextView statusSelf, statusOpp, statusTurn, actionsTitle, pilesTitle;
 		// deck editor
 		private LinearLayout deckHeader, deckPanel, confirmRow;
 		private TextView deckName, deckStats, deckDirty, cardCount, confirmText;
@@ -1966,8 +1966,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			root.setPadding(pad, pad, pad, pad);
 
 			buildStatus(root);
-			buildDeckHeader(root);
-			buildPrompt(root); // right under the status bar, where the eye lands when looking down
+			buildDeckHeader(root); // right under the status bar, where the eye lands when looking down
 			buildContent(root);
 			buildActions(root);
 			buildDeckPanel(root);
@@ -2340,23 +2339,6 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			pilesFlow = new FlowLayout(getContext(), dp(6));
 			actionsPanel.addView(pilesFlow, matchWrap(dp(4)));
 			root.addView(actionsPanel, matchWrap(dp(6)));
-		}
-
-		private void buildPrompt(LinearLayout root) {
-			promptPanel = panel();
-			final var promptBg = panelBg();
-			promptBg.setStroke(dp(2), T.highlight);
-			promptPanel.setBackground(promptBg);
-			promptPanel.setPadding(dp(14), dp(10), dp(14), dp(12));
-			promptText = label(19, T.text);
-			promptText.setTypeface(Typeface.DEFAULT_BOLD);
-			promptText.setLineSpacing(dp(2), 1f);
-			promptText.setMaxLines(8);
-			promptText.setEllipsize(TextUtils.TruncateAt.END);
-			promptPanel.addView(promptText);
-			promptFlow = new FlowLayout(getContext(), dp(8));
-			promptPanel.addView(promptFlow, matchWrap(dp(6)));
-			root.addView(promptPanel, matchWrap(dp(8)));
 		}
 
 		private void buildDeckPanel(LinearLayout root) {
@@ -2890,7 +2872,6 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			final boolean choosing = choiceActive;
 			final boolean asking = choiceActive;
 			bindDuel(duel, choosing, asking, phases, actions, asks, duelExtras);
-			bindPrompt(asks);
 			bindDeck(deck || side, deckTools);
 			bindMenu(menu);
 			bindLegend();
@@ -3006,12 +2987,6 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			pilesFlow.setVisibility(duel && !asking ? View.VISIBLE : View.GONE);
 			duelFlow.setVisibility(duelFlow.getChildCount() > 0 && !asking ? View.VISIBLE : View.GONE);
 			show(actionsPanel, !fullList && (!actions.isEmpty() || (duel && !asking)));
-		}
-
-		private void bindPrompt(List<Control> asks) {
-			// questions now live in the question screen (bindChoice); the old strip stays hidden
-			promptFlow.removeAllViews();
-			show(promptPanel, false);
 		}
 
 		private void bindDeck(boolean building, List<Control> tools) {
