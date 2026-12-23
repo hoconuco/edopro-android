@@ -1,0 +1,252 @@
+package io.github.edo9300.edopro;
+
+import android.annotation.TargetApi;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Presentation;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.RadialGradient;
+import android.graphics.Rect;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.hardware.display.DisplayManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.SpannableStringBuilder;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
+import android.util.Log;
+import android.util.TypedValue;
+import android.view.Display;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.MotionEvent;
+import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import static io.github.edo9300.edopro.DualScreen.*;
+
+/** The question screen: whatever the game asks (card picks, yes/no, options) fills the main area. */
+@TargetApi(Build.VERSION_CODES.JELLY_BEAN_MR1)
+abstract class DsChoice extends DsNav {
+	DsChoice(DualScreen ds, Context outer, Display display) {
+		super(ds, outer, display);
+	}
+
+
+	String locationName(CardEntry c) {
+		final String where;
+		switch (c.location & 0xff) {
+			case 0x01: where = "Deck"; break;
+			case 0x02: where = "Hand"; break;
+			case 0x04: where = "Monster"; break;
+			case 0x08: where = "Spell/Trap"; break;
+			case 0x10: where = "GY"; break;
+			case 0x20: where = "Banished"; break;
+			case 0x40: where = "Extra"; break;
+			case 0x80: where = "Material"; break;
+			default: where = ""; break;
+		}
+		return c.controller == 1 ? "Opp " + where : where;
+	}
+
+	void refreshThumbs() {
+		if (cardsFlow == null)
+			return;
+		if (gridBox != null)
+			fillImages(gridBox);
+		for (int i = 0; i < cardsFlow.getChildCount(); i++) {
+			final View v = cardsFlow.getChildAt(i);
+			if (v.getTag() instanceof CardEntry) {
+				final CardEntry c = (CardEntry) v.getTag();
+				final ImageView iv = v.findViewWithTag("img");
+				if (iv != null && iv.getDrawable() == null) {
+					final Bitmap b = ds.thumbs.get(c.code);
+					if (b != null)
+						iv.setImageBitmap(b);
+				}
+			}
+		}
+	}
+
+	/** Card choices as a grid of pictures, e.g. Synchro/Xyz/Fusion/Link targets, searches, materials. */
+	void bindChoice(List<Control> asks) {
+		cardsFlow.removeAllViews();
+		cardsButtons.removeAllViews();
+		choiceOptions.removeAllViews();
+		final boolean hasCards = !ds.cardList.isEmpty();
+		choiceActive = hasCards || !ds.prompts.isEmpty() || !asks.isEmpty() || ds.fieldCancel;
+		if (!hasCards)
+			cardsDetailOn = false;
+		if (!choiceActive) {
+			wasChoosing = false;
+			lastChoiceKey = "";
+			return;
+		}
+		// animate only when a new question arrives, not on every refresh of the same one
+		final var keyB = new StringBuilder(ds.cardListKind).append('|').append(ds.cardListTitle);
+		for (String p : ds.prompts)
+			keyB.append('|').append(p);
+		for (Control c : asks)
+			keyB.append('|').append(c.label);
+		for (CardEntry c : ds.cardList)
+			keyB.append('|').append(c.code);
+		final String choiceKey = keyB.toString();
+		final boolean fresh = !choiceKey.equals(lastChoiceKey);
+		final boolean entering = !wasChoosing;
+		lastChoiceKey = choiceKey;
+		wasChoosing = true;
+		if (entering)
+			Fx.rise(cardsPanel);
+		final var promptLines = new ArrayList<String>();
+		for (String p : ds.prompts)
+			if (!p.trim().isEmpty())
+				promptLines.add(p.trim());
+		final String question = TextUtils.join("\n", promptLines);
+		// answer buttons: the game's own, plus "Don't activate" for optional effects on the field
+		final List<View> answers = new ArrayList<>();
+		for (Control c : asks)
+			answers.add(button(c, 17, false));
+		if (ds.fieldCancel)
+			answers.add(button("\u2715 Don't activate", 17, false, false, true, null,
+					() -> callNative(() -> EpNativeActivity.dualScreenPickCard(-1, false))));
+		final boolean stacked = !hasCards && answers.size() > 3; // effect lists: one per line
+		final boolean bigRow = !hasCards && !stacked;          // yes/no, attack/defense: big targets
+		LinearLayout bigLine = null;
+		if (bigRow && !answers.isEmpty()) {
+			bigLine = new LinearLayout(getContext());
+			bigLine.setOrientation(LinearLayout.HORIZONTAL);
+			choiceOptions.addView(bigLine, matchWrap(dp(24)));
+		}
+		int order = 0;
+		for (View v : answers) {
+			if (fresh)
+				Fx.flipIn(v, order++ * 60L);
+			if (bigRow) {
+				v.setMinimumHeight(dp(110));
+				final var lp = new LinearLayout.LayoutParams(0, dp(110), 1f);
+				if (bigLine.getChildCount() > 0)
+					lp.leftMargin = dp(12);
+				bigLine.addView(v, lp);
+			} else if (stacked) {
+				v.setMinimumHeight(dp(52));
+				choiceOptions.addView(v, matchWrap(dp(6)));
+			} else {
+				final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+				if (cardsButtons.getChildCount() > 0)
+					lp.leftMargin = dp(6);
+				cardsButtons.addView(v, lp);
+			}
+		}
+		cardsButtons.setVisibility(cardsButtons.getChildCount() > 0 ? View.VISIBLE : View.GONE);
+		choiceCardsScroll.setVisibility(hasCards ? View.VISIBLE : View.GONE);
+		choiceTextScroll.setVisibility(hasCards ? View.GONE : View.VISIBLE);
+		if (!hasCards) {
+			cardsTitle.setVisibility(View.GONE);
+			choiceSub.setVisibility(View.GONE);
+			choiceText.setText(question.isEmpty() ? "Make your choice" : question);
+			choiceText.setTextSize(TypedValue.COMPLEX_UNIT_SP, question.length() > 140 ? 18 : 23);
+			if (fresh)
+				Fx.shine(choiceText);
+			return;
+		}
+		int selected = 0;
+		for (CardEntry c : ds.cardList)
+			if (c.selected)
+				selected++;
+		final boolean picking = ds.cardListKind.equals("select") || ds.cardListKind.equals("field");
+		String title = !ds.cardListTitle.trim().isEmpty() ? ds.cardListTitle.trim() : !question.isEmpty() ? question
+				: picking ? "Choose a card" : "Cards";
+		if (selected > 0)
+			title += "  \u2022  " + selected + " selected";
+		cardsTitle.setText(title);
+		cardsTitle.setVisibility(View.VISIBLE);
+		choiceSub.setText(ds.cardListKind.equals("field") ? "Tap a card to pick it on the field \u2022 hold for the full card"
+				: picking ? "Tap to choose \u2022 hold for the full card" : "Hold a card for the full card");
+		choiceSub.setVisibility(View.VISIBLE);
+		for (CardEntry c : ds.cardList) {
+			final var tile = new LinearLayout(getContext());
+			tile.setOrientation(LinearLayout.VERTICAL);
+			tile.setGravity(Gravity.CENTER_HORIZONTAL);
+			tile.setTag(c);
+			final var frame = new AspectFrame(getContext());
+			final var bg = new GradientDrawable();
+			bg.setCornerRadius(dp(2));
+			bg.setColor(c.code == 0 ? ds.T.btnBottom : Color.argb(80, 0, 0, 0));
+			bg.setStroke(dp(c.selected ? 3 : 1), c.selected ? ds.T.highlight : ds.T.border);
+			frame.setBackground(bg);
+			frame.setPadding(dp(2), dp(2), dp(2), dp(2));
+			final var iv = new ImageView(getContext());
+			iv.setTag("img");
+			iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+			final Bitmap b = ds.thumb(c.code);
+			if (b != null)
+				iv.setImageBitmap(b);
+			frame.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			if (c.selected) {
+				final var tick = label(14, ds.T.onHighlight);
+				tick.setTypeface(Typeface.DEFAULT_BOLD);
+				tick.setText("\u2713");
+				tick.setGravity(Gravity.CENTER);
+				final var tb = new GradientDrawable();
+				tb.setShape(GradientDrawable.OVAL);
+				tb.setColor(ds.T.highlight);
+				tick.setBackground(tb);
+				frame.addView(tick, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END));
+			}
+			tile.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+			final var cap = label(11, ds.T.subtle);
+			cap.setText(locationName(c));
+			cap.setGravity(Gravity.CENTER);
+			cap.setSingleLine(true);
+			tile.addView(cap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+			tile.setClickable(true);
+			Fx.pressable(tile);
+			tile.setOnClickListener(v -> {
+				cardsDetailOn = true;
+				callNative(() -> EpNativeActivity.dualScreenPickCard(c.index, !picking));
+			});
+			tile.setOnLongClickListener(v -> {
+				if (c.code == 0)
+					return true; // face-down: nothing to read
+				callNative(() -> EpNativeActivity.dualScreenPickCard(c.index, true));
+				openViewerFor(c.code);
+				return true;
+			});
+			if (fresh)
+				Fx.flipIn(tile, Math.min(cardsFlow.getChildCount(), 12) * 35L);
+			cardsFlow.addView(tile);
+		}
+		// the grid sizes its tiles from the visible height, known once laid out
+		choiceCardsScroll.post(cardsFlow::requestLayout);
+	}
+}

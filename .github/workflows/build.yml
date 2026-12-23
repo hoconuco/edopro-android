@@ -1,7 +1,22 @@
 name: Build app
 on: [push, pull_request, workflow_dispatch]
 jobs:
+  # Quick check (about 2 minutes): compiles only the Java code, so mistakes there show up
+  # before the long native build starts.
+  java-check:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - name: Download libwindbot
+      run: |
+        mkdir -p libs
+        curl --retry 5 --connect-timeout 30 --location -o libs/libWindbot.aar https://github.com/ProjectIgnis/windbot/releases/download/20250412/libWindbot.aar
+    - name: Compile Java
+      run: |
+        echo "sdk.dir=$ANDROID_HOME" > local.properties
+        ./gradlew --no-daemon compileReleaseJavaWithJavac
   build-apk:
+    needs: java-check
     runs-on: ubuntu-24.04
     permissions:
       contents: write
