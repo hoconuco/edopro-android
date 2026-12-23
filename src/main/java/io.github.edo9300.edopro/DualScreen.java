@@ -221,6 +221,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	boolean controller = false;
 	String cardListKind = "", cardListTitle = "";
 	boolean fieldCancel = false;
+	long[] zones = null; // {selectable, selected} bits while a zone is to be picked
 	String debugText = "";
 	final ArrayList<CardEntry> cardList = new ArrayList<>();
 	final android.util.LruCache<Integer, Bitmap> thumbs = new android.util.LruCache<>(220);
@@ -609,6 +610,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		int newResultCount = 0;
 		String listKind = "", listTitle = "";
 		boolean newFieldCancel = false;
+		long[] newZones = null;
 		String newDebug = "";
 		DeckInfo newDeckInfo = null;
 		CardState newCardState = null;
@@ -659,6 +661,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					}
 					case "dbg":
 						newDebug = f.length > 1 ? f[1] : "";
+						break;
+					case "zones":
+						newZones = new long[]{Long.parseLong(f[1]), f.length > 2 ? Long.parseLong(f[2]) : 0};
 						break;
 					case "fieldcancel":
 						newFieldCancel = true;
@@ -733,6 +738,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final CardState fCard = newCardState;
 		final String fListKind = listKind, fListTitle = listTitle;
 		final boolean fFieldCancel = newFieldCancel;
+		final long[] fZones = newZones;
 		final String fDebug = newDebug;
 		final int fResultCount = newResultCount;
 		ui.post(() -> {
@@ -767,6 +773,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			resultCount = fResultCount;
 			cardListKind = fListKind;
 			fieldCancel = fFieldCancel;
+			zones = fZones;
 			debugText = fDebug;
 			cardListTitle = fListTitle;
 			cardList.clear();

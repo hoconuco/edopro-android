@@ -104,7 +104,7 @@ abstract class DsChoice extends DsNav {
 		cardsButtons.removeAllViews();
 		choiceOptions.removeAllViews();
 		final boolean hasCards = !ds.cardList.isEmpty();
-		choiceActive = hasCards || !ds.prompts.isEmpty() || !asks.isEmpty() || ds.fieldCancel;
+		choiceActive = hasCards || !ds.prompts.isEmpty() || !asks.isEmpty() || ds.fieldCancel || ds.zones != null;
 		if (!hasCards)
 			cardsDetailOn = false;
 		if (!choiceActive) {
@@ -120,10 +120,14 @@ abstract class DsChoice extends DsNav {
 			keyB.append('|').append(c.label);
 		for (CardEntry c : ds.cardList)
 			keyB.append('|').append(c.code);
+		if (ds.zones != null)
+			keyB.append("|Z").append(ds.zones[0]);
 		final String choiceKey = keyB.toString();
 		final boolean fresh = !choiceKey.equals(lastChoiceKey);
 		final boolean entering = !wasChoosing;
 		lastChoiceKey = choiceKey;
+		if (fresh)
+			cardsDetailOn = false; // the previous question's card text doesn't belong here
 		wasChoosing = true;
 		if (entering)
 			Fx.rise(cardsPanel);
@@ -175,6 +179,8 @@ abstract class DsChoice extends DsNav {
 			choiceSub.setVisibility(View.GONE);
 			choiceText.setText(question.isEmpty() ? "Make your choice" : question);
 			choiceText.setTextSize(TypedValue.COMPLEX_UNIT_SP, question.length() > 140 ? 18 : 23);
+			if (ds.zones != null)
+				choiceOptions.addView(zoneGrid(ds.zones[0], ds.zones[1]), 0, matchWrap(dp(16)));
 			if (fresh)
 				Fx.shine(choiceText);
 			return;
@@ -248,5 +254,79 @@ abstract class DsChoice extends DsNav {
 		}
 		// the grid sizes its tiles from the visible height, known once laid out
 		choiceCardsScroll.post(cardsFlow::requestLayout);
+	}
+	/** The field as a small grid: the zones the game offers light up and can be tapped. */
+	View zoneGrid(long selectable, long selected) {
+		final var grid = new LinearLayout(getContext());
+		grid.setOrientation(LinearLayout.VERTICAL);
+		if ((selectable & 0xFFFF0000L) != 0) { // the opponent's side, as seen from across the table
+			grid.addView(zoneRow(selectable, selected, new int[]{28, 27, 26, 25, 24}, "S"), matchWrap(0));
+			grid.addView(zoneRow(selectable, selected, new int[]{20, 19, 18, 17, 16}, "M"), matchWrap(dp(4)));
+		}
+		// Extra Monster Zones sit between the two sides (the opponent's are the same two, mirrored)
+		final var emz = new LinearLayout(getContext());
+		emz.setOrientation(LinearLayout.HORIZONTAL);
+		final int left = (selectable & (1L << 22)) != 0 && (selectable & (1L << 5)) == 0 ? 22 : 5;
+		final int right = (selectable & (1L << 21)) != 0 && (selectable & (1L << 6)) == 0 ? 21 : 6;
+		emz.addView(new View(getContext()), zoneLp());
+		emz.addView(zoneCell(selectable, selected, left, "EX"), zoneLp());
+		emz.addView(new View(getContext()), zoneLp());
+		emz.addView(zoneCell(selectable, selected, right, "EX"), zoneLp());
+		emz.addView(new View(getContext()), zoneLp());
+		grid.addView(emz, matchWrap(dp(4)));
+		grid.addView(zoneRow(selectable, selected, new int[]{0, 1, 2, 3, 4}, "M"), matchWrap(dp(4)));
+		grid.addView(zoneRow(selectable, selected, new int[]{8, 9, 10, 11, 12}, "S"), matchWrap(dp(4)));
+		// Field and Pendulum Zones only when offered
+		final var extra = new LinearLayout(getContext());
+		extra.setOrientation(LinearLayout.HORIZONTAL);
+		final String[] names = {"Field", "P left", "P right"};
+		for (int i = 0; i < 3; i++)
+			if ((selectable & (1L << (13 + i))) != 0)
+				extra.addView(zoneCell(selectable, selected, 13 + i, names[i]), zoneLp());
+		if (extra.getChildCount() > 0)
+			grid.addView(extra, matchWrap(dp(4)));
+		return grid;
+	}
+
+	private LinearLayout.LayoutParams zoneLp() {
+		final var lp = new LinearLayout.LayoutParams(0, dp(58), 1f);
+		lp.leftMargin = dp(3);
+		lp.rightMargin = dp(3);
+		return lp;
+	}
+
+	private View zoneRow(long selectable, long selected, int[] bits, String kind) {
+		final var row = new LinearLayout(getContext());
+		row.setOrientation(LinearLayout.HORIZONTAL);
+		for (int bit : bits)
+			row.addView(zoneCell(selectable, selected, bit, kind + (bit % 8 + 1)), zoneLp());
+		return row;
+	}
+
+	private View zoneCell(long selectable, long selected, int bit, String name) {
+		final boolean can = (selectable & (1L << bit)) != 0, on = (selected & (1L << bit)) != 0;
+		final var cell = label(13, on ? ds.T.onHighlight : can ? ds.T.btnText : ds.T.subtle);
+		cell.setTypeface(Typeface.DEFAULT_BOLD);
+		cell.setGravity(Gravity.CENTER);
+		cell.setText(name);
+		final var bg = new GradientDrawable();
+		bg.setCornerRadius(dp(3));
+		if (on) {
+			bg.setColor(ds.T.highlight);
+		} else if (can) {
+			bg.setColor(ds.T.btnBottom);
+			bg.setStroke(dp(2), ds.T.highlight);
+		} else {
+			bg.setStroke(dp(1), ds.T.border);
+		}
+		cell.setBackground(bg);
+		if (can) {
+			cell.setClickable(true);
+			cell.setOnClickListener(v -> callNative(() -> EpNativeActivity.dualScreenPickZone(bit)));
+			Fx.pressable(cell);
+		} else {
+			cell.setAlpha(0.45f);
+		}
+		return cell;
 	}
 }

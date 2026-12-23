@@ -57,6 +57,8 @@ public class EpNativeActivity extends NativeActivity {
 
 	public static native void dualScreenSetting(int index, int value);
 
+	public static native void dualScreenPickZone(int bit);
+
 	public static native void dualScreenDeckCard(int op, int code);
 
 	public static native void dualScreenEditDeckName();

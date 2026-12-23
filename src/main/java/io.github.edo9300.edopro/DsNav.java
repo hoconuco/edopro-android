@@ -298,34 +298,57 @@ abstract class DsNav extends DsKeyboard {
 		}
 	}
 
+	/** The focus ring is drawn as the focused view's own foreground, so it scrolls, animates and
+	 *  clips together with it and stays underneath overlays like the full card view. */
+	private View ringOn;
+	private GradientDrawable ringDrawable;
+
+	private void ringTo(View v) {
+		if (ringOn == v)
+			return;
+		if (ringOn != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
+			ringOn.setForeground(null);
+		ringOn = v;
+		if (v == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M)
+			return;
+		if (ringDrawable == null) {
+			ringDrawable = new GradientDrawable();
+			ringDrawable.setCornerRadius(dp(4));
+			ringDrawable.setStroke(dp(3), ds.T.highlight);
+		}
+		v.setForeground(ringDrawable);
+	}
+
 	void updateRing() {
 		if (navRing == null)
 			return;
+		navRing.setVisibility(View.GONE);
 		if (!navOn || !ds.controller) {
-			navRing.setVisibility(View.GONE);
+			ringTo(null);
 			return;
 		}
 		if (!usable(navFocus))
 			navFocus = nearest(navLast.isEmpty() ? null : navLast);
 		if (navFocus == null) {
-			navRing.setVisibility(View.GONE);
+			ringTo(null);
 			return;
 		}
-		final Rect r = rectOf(navFocus);
-		navLast.set(r);
+		navLast.set(rectOf(navFocus));
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+			ringTo(navFocus);
+			return;
+		}
+		// very old Android: the separate ring view as before
+		final Rect r = navLast;
 		final int[] base = new int[2];
 		navFrame.getLocationOnScreen(base);
 		final int grow = dp(3);
 		final var lp = (FrameLayout.LayoutParams) navRing.getLayoutParams();
-		final int w = r.width() + 2 * grow, h = r.height() + 2 * grow;
-		final int x = r.left - base[0] - grow, y = r.top - base[1] - grow;
-		if (lp.width != w || lp.height != h || lp.leftMargin != x || lp.topMargin != y) {
-			lp.width = w;
-			lp.height = h;
-			lp.leftMargin = x;
-			lp.topMargin = y;
-			navRing.setLayoutParams(lp);
-		}
+		lp.width = r.width() + 2 * grow;
+		lp.height = r.height() + 2 * grow;
+		lp.leftMargin = r.left - base[0] - grow;
+		lp.topMargin = r.top - base[1] - grow;
+		navRing.setLayoutParams(lp);
 		navRing.setVisibility(View.VISIBLE);
 	}
 }
