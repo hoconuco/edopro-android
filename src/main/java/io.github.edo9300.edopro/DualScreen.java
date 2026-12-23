@@ -38,7 +38,10 @@ import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.MotionEvent;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -1052,6 +1055,67 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	}
 
 	/** Lays children out left to right, wrapping onto new lines; centres each line. */
+	/** Small, quick animations in the spirit of the game's duel UI. */
+	private static final class Fx {
+		/** a panel rises into place, like a card being drawn */
+		static void rise(View v) {
+			v.setAlpha(0f);
+			v.setTranslationY(v.getResources().getDisplayMetrics().density * 40);
+			v.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(new DecelerateInterpolator(1.6f)).start();
+		}
+
+		/** cards and answers turn face-up one after another */
+		static void flipIn(View v, long delay) {
+			v.setCameraDistance(v.getResources().getDisplayMetrics().density * 6000);
+			v.setRotationY(-80f);
+			v.setAlpha(0f);
+			v.setScaleX(0.9f);
+			v.setScaleY(0.9f);
+			v.animate().rotationY(0f).alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(delay).setDuration(240)
+					.setInterpolator(new OvershootInterpolator(1.1f)).start();
+		}
+
+		/** a question flashes in like an effect activation */
+		static void shine(View v) {
+			v.setScaleX(1.25f);
+			v.setScaleY(1.25f);
+			v.setAlpha(0f);
+			v.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260).setInterpolator(new OvershootInterpolator(1.4f)).start();
+		}
+
+		/** the current phase pulses when it changes */
+		static void pulse(View v) {
+			v.setScaleX(1.25f);
+			v.setScaleY(1.25f);
+			v.animate().scaleX(1f).scaleY(1f).setDuration(300).setInterpolator(new OvershootInterpolator(2f)).start();
+		}
+
+		/** buttons sink a little under the finger */
+		static void pressable(View v) {
+			v.setOnTouchListener((view, e) -> {
+				switch (e.getActionMasked()) {
+					case MotionEvent.ACTION_DOWN:
+						view.animate().scaleX(0.94f).scaleY(0.94f).setDuration(70).start();
+						break;
+					case MotionEvent.ACTION_UP:
+					case MotionEvent.ACTION_CANCEL:
+						view.animate().scaleX(1f).scaleY(1f).setDuration(120).setInterpolator(new OvershootInterpolator(2f)).start();
+						break;
+					default:
+						break;
+				}
+				return false; // the click still goes through
+			});
+		}
+
+		/** switching tabs: the new view slides in */
+		static void slideIn(View v, boolean fromRight) {
+			v.setAlpha(0f);
+			v.setTranslationX(v.getResources().getDisplayMetrics().density * (fromRight ? 36 : -36));
+			v.animate().alpha(1f).translationX(0f).setDuration(180).setInterpolator(new DecelerateInterpolator()).start();
+		}
+	}
+
 	/** Card picture box that keeps the card's shape at whatever width it gets. */
 	private static final class AspectFrame extends FrameLayout {
 		AspectFrame(Context c) {
@@ -1069,7 +1133,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	/** Even grid that fills the whole width: as many columns as fit, every tile the same size. */
 	private static final class TileGrid extends ViewGroup {
 		private final int gap, minTile;
-		private int cols = 1, tileW = 0;
+		private int cols = 1, tileW = 0, offsetX = 0;
+
+		private int caption() {
+			return Math.round(18 * getResources().getDisplayMetrics().scaledDensity);
+		}
 
 		TileGrid(Context c, int gap, int minTile) {
 			super(c);
@@ -1081,8 +1149,34 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
 			final int width = MeasureSpec.getSize(widthMeasureSpec);
 			final int inner = width - getPaddingLeft() - getPaddingRight();
-			cols = Math.max(3, (inner + gap) / (minTile + gap));
-			tileW = Math.max(1, (inner - (cols - 1) * gap) / cols);
+			final int n = Math.max(1, getChildCount());
+			// the visible height of the scroll area: choose the biggest tiles that still fit on
+			// one screen; only long lists fall back to small tiles and scrolling
+			int avail = getParent() instanceof View ? ((View) getParent()).getHeight() : 0;
+			if (avail <= 0)
+				avail = inner * 2 / 3;
+			avail -= getPaddingTop() + getPaddingBottom();
+			final int caption = caption();
+			final int maxW = inner * 2 / 5; // one card alone still leaves room around it
+			int best = -1;
+			for (int c = 1; c <= n; c++) {
+				int w = Math.min(maxW, (inner - (c - 1) * gap) / c);
+				final int rows = (n + c - 1) / c;
+				final int hFit = (avail - (rows - 1) * gap) / rows - caption;
+				w = Math.min(w, Math.round(hFit / 1.46f));
+				if (w > best) {
+					best = w;
+					cols = c;
+				}
+			}
+			if (best < minTile) { // too many to fit: small tiles, scroll
+				cols = Math.max(3, (inner + gap) / (minTile + gap));
+				best = (inner - (cols - 1) * gap) / cols;
+			}
+			tileW = Math.max(1, best);
+			// centre the block of tiles
+			final int used = cols * tileW + (cols - 1) * gap;
+			offsetX = Math.max(0, (inner - Math.min(cols, n) * tileW - (Math.min(cols, n) - 1) * gap) / 2);
 			int height = 0, rowH = 0;
 			for (int i = 0; i < getChildCount(); i++) {
 				final View v = getChildAt(i);
@@ -1102,7 +1196,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			for (int i = 0; i < getChildCount(); i++) {
 				final View v = getChildAt(i);
 				final int col = i % cols;
-				final int x = getPaddingLeft() + col * (tileW + gap);
+				final int x = getPaddingLeft() + offsetX + col * (tileW + gap);
 				v.layout(x, y, x + v.getMeasuredWidth(), y + v.getMeasuredHeight());
 				rowH = Math.max(rowH, v.getMeasuredHeight());
 				if (col == cols - 1) {
@@ -1198,7 +1292,11 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private FlowLayout homeFlow;
 		private LinearLayout themesList;
 		// duel
-		private LinearLayout status, actionsPanel, phaseRow;
+		private LinearLayout status, actionsPanel, phaseRow, toolsRow, pilesRow;
+		private boolean wasChoosing = false;
+		private FrameLayout contentFrame;
+		private String lastPhase = "";
+		private String lastChoiceKey = "";
 		private FlowLayout actionsFlow, duelFlow, pilesFlow;
 		private TextView statusSelf, statusOpp, statusTurn, actionsTitle, pilesTitle;
 		// deck editor
@@ -1890,11 +1988,13 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			g.setText(which);
 			final var bg = new GradientDrawable();
 			int color = Color.rgb(90, 90, 110);
+			final boolean nin = nintendoLayout();
+			// Nintendo: red A, yellow B, blue X, green Y. Xbox: green A, red B, blue X, yellow Y.
 			switch (which) {
-				case "A": color = Color.rgb(220, 38, 38); break;
-				case "B": color = Color.rgb(234, 179, 8); break;
-				case "X": color = Color.rgb(37, 99, 235); break;
-				case "Y": color = Color.rgb(22, 163, 74); break;
+				case "A": color = nin ? Color.rgb(220, 38, 38) : Color.rgb(16, 124, 16); break;
+				case "B": color = nin ? Color.rgb(234, 179, 8) : Color.rgb(210, 36, 36); break;
+				case "X": color = nin ? Color.rgb(37, 99, 235) : Color.rgb(24, 98, 214); break;
+				case "Y": color = nin ? Color.rgb(22, 163, 74) : Color.rgb(230, 175, 0); break;
 				default: break;
 			}
 			bg.setColor(color);
@@ -1933,6 +2033,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			row.setClickable(enabled);
 			if (enabled && onTap != null)
 				row.setOnClickListener(v -> onTap.run());
+			if (enabled)
+				Fx.pressable(row);
 			return row;
 		}
 
@@ -2002,17 +2104,26 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			statusSelf = label(15, T.text);
 			statusOpp = label(15, T.text);
 			statusOpp.setGravity(Gravity.END);
-			statusTurn = label(13, T.highlight);
+			statusTurn = label(12, T.highlight);
 			statusTurn.setTypeface(Typeface.DEFAULT_BOLD);
 			statusTurn.setGravity(Gravity.CENTER);
-			lpRow.addView(statusSelf, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-			lpRow.addView(statusTurn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-			lpRow.addView(statusOpp, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-			status.addView(lpRow);
+			statusTurn.setLetterSpacing(0.15f);
+			final var middle = new LinearLayout(getContext());
+			middle.setOrientation(LinearLayout.VERTICAL);
+			middle.setGravity(Gravity.CENTER_HORIZONTAL);
+			middle.addView(statusTurn);
 			phaseRow = new LinearLayout(getContext());
 			phaseRow.setOrientation(LinearLayout.HORIZONTAL);
 			phaseRow.setGravity(Gravity.CENTER);
-			status.addView(phaseRow, matchWrap(dp(6)));
+			middle.addView(phaseRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+			lpRow.addView(statusSelf, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			lpRow.addView(middle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+			lpRow.addView(statusOpp, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			status.addView(lpRow);
+			toolsRow = new LinearLayout(getContext());
+			toolsRow.setOrientation(LinearLayout.HORIZONTAL);
+			toolsRow.setGravity(Gravity.CENTER_VERTICAL);
+			status.addView(toolsRow, matchWrap(dp(8)));
 			root.addView(status, matchWrap(0));
 		}
 
@@ -2056,6 +2167,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private void buildContent(LinearLayout root) {
 			final int pad = dp(10);
 			final var content = new FrameLayout(getContext());
+			contentFrame = content;
 			content.setBackground(panelBg());
 			content.setPadding(pad, pad, pad, pad);
 			final var fill = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
@@ -2329,15 +2441,17 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		private void buildActions(LinearLayout root) {
 			actionsPanel = panel();
 			actionsTitle = heading("Actions");
-			actionsPanel.addView(actionsTitle);
+			actionsTitle.setVisibility(View.GONE);
 			actionsFlow = new FlowLayout(getContext(), dp(8));
 			actionsPanel.addView(actionsFlow, matchWrap(dp(6)));
 			duelFlow = new FlowLayout(getContext(), dp(6));
 			actionsPanel.addView(duelFlow, matchWrap(dp(8)));
 			pilesTitle = heading("View");
-			actionsPanel.addView(pilesTitle, matchWrap(dp(8)));
+			pilesTitle.setVisibility(View.GONE);
 			pilesFlow = new FlowLayout(getContext(), dp(6));
-			actionsPanel.addView(pilesFlow, matchWrap(dp(4)));
+			pilesRow = new LinearLayout(getContext());
+			pilesRow.setOrientation(LinearLayout.HORIZONTAL);
+			actionsPanel.addView(pilesRow, matchWrap(dp(2)));
 			root.addView(actionsPanel, matchWrap(dp(6)));
 		}
 
@@ -2380,27 +2494,36 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			final var segment = new LinearLayout(getContext());
 			segment.setOrientation(LinearLayout.HORIZONTAL);
 			segment.setBackground(panelBg());
-			segment.setPadding(dp(4), dp(4), dp(4), dp(4));
+			segment.setPadding(dp(3), dp(3), dp(3), dp(3));
 			for (int i = 0; i < 3; i++) {
 				final int which = i;
 				final var t = label(14, T.subtle);
 				t.setTypeface(Typeface.DEFAULT_BOLD);
 				t.setGravity(Gravity.CENTER);
-				t.setPadding(dp(16), dp(8), dp(16), dp(8));
+				t.setPadding(dp(8), dp(7), dp(8), dp(7));
 				t.setOnClickListener(v -> {
+					final boolean right = which > tab;
 					tab = which;
 					pickerKind = 0;
 					lastKey = null;
 					bindControls();
+					for (int k = 0; k < contentFrame.getChildCount(); k++) {
+						final View child = contentFrame.getChildAt(k);
+						if (child.getVisibility() == View.VISIBLE && child != debugLine)
+							Fx.slideIn(child, right);
+					}
 				});
 				tabs[i] = t;
-				segment.addView(t);
+				segment.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 			}
-			bottom.addView(segment);
+			// the button hints sit inside the same bar, after the tabs
 			legend = new LinearLayout(getContext());
 			legend.setOrientation(LinearLayout.HORIZONTAL);
 			legend.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-			bottom.addView(legend, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+			legend.setPadding(dp(4), 0, dp(6), 0);
+			segment.addView(legend, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			segment.setGravity(Gravity.CENTER_VERTICAL);
+			bottom.addView(segment, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 			root.addView(bottom, matchWrap(dp(6)));
 		}
 
@@ -2621,8 +2744,26 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			choiceActive = hasCards || !prompts.isEmpty() || !asks.isEmpty() || fieldCancel;
 			if (!hasCards)
 				cardsDetailOn = false;
-			if (!choiceActive)
+			if (!choiceActive) {
+				wasChoosing = false;
+				lastChoiceKey = "";
 				return;
+			}
+			// animate only when a new question arrives, not on every refresh of the same one
+			final var keyB = new StringBuilder(cardListKind).append('|').append(cardListTitle);
+			for (String p : prompts)
+				keyB.append('|').append(p);
+			for (Control c : asks)
+				keyB.append('|').append(c.label);
+			for (CardEntry c : cardList)
+				keyB.append('|').append(c.code);
+			final String choiceKey = keyB.toString();
+			final boolean fresh = !choiceKey.equals(lastChoiceKey);
+			final boolean entering = !wasChoosing;
+			lastChoiceKey = choiceKey;
+			wasChoosing = true;
+			if (entering)
+				Fx.rise(cardsPanel);
 			final var promptLines = new ArrayList<String>();
 			for (String p : prompts)
 				if (!p.trim().isEmpty())
@@ -2636,8 +2777,25 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				answers.add(button("\u2715 Don't activate", 17, false, false, true, null,
 						() -> callNative(() -> EpNativeActivity.dualScreenPickCard(-1, false))));
 			final boolean stacked = !hasCards && answers.size() > 3; // effect lists: one per line
+			final boolean bigRow = !hasCards && !stacked;          // yes/no, attack/defense: big targets
+			LinearLayout bigLine = null;
+			if (bigRow && !answers.isEmpty()) {
+				bigLine = new LinearLayout(getContext());
+				bigLine.setOrientation(LinearLayout.HORIZONTAL);
+				choiceOptions.addView(bigLine, matchWrap(dp(24)));
+			}
+			int order = 0;
 			for (View v : answers) {
-				if (stacked) {
+				if (fresh)
+					Fx.flipIn(v, order++ * 60L);
+				if (bigRow) {
+					v.setMinimumHeight(dp(110));
+					final var lp = new LinearLayout.LayoutParams(0, dp(110), 1f);
+					if (bigLine.getChildCount() > 0)
+						lp.leftMargin = dp(12);
+					bigLine.addView(v, lp);
+				} else if (stacked) {
+					v.setMinimumHeight(dp(52));
 					choiceOptions.addView(v, matchWrap(dp(6)));
 				} else {
 					final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -2653,6 +2811,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				cardsTitle.setVisibility(View.GONE);
 				choiceSub.setVisibility(View.GONE);
 				choiceText.setText(question.isEmpty() ? "Make your choice" : question);
+				choiceText.setTextSize(TypedValue.COMPLEX_UNIT_SP, question.length() > 140 ? 18 : 23);
+				if (fresh)
+					Fx.shine(choiceText);
 				return;
 			}
 			int selected = 0;
@@ -2706,6 +2867,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 				cap.setSingleLine(true);
 				tile.addView(cap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 				tile.setClickable(true);
+				Fx.pressable(tile);
 				tile.setOnClickListener(v -> {
 					cardsDetailOn = true;
 					callNative(() -> EpNativeActivity.dualScreenPickCard(c.index, !picking));
@@ -2717,8 +2879,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					openViewerFor(c.code);
 					return true;
 				});
+				if (fresh)
+					Fx.flipIn(tile, Math.min(cardsFlow.getChildCount(), 12) * 35L);
 				cardsFlow.addView(tile);
 			}
+			// the grid sizes its tiles from the visible height, known once laid out
+			choiceCardsScroll.post(cardsFlow::requestLayout);
 		}
 
 		private String[] tabNames() {
@@ -2909,35 +3075,33 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			actionsTitle.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
 			actionsFlow.setVisibility(actions.isEmpty() ? View.GONE : View.VISIBLE);
 			duelFlow.removeAllViews();
-			// Chain options as one segmented switch; the rarely used rest sits behind "More"
+			duelFlow.setVisibility(View.GONE);
+			// Duel tools: one even row under the life points
+			toolsRow.removeAllViews();
 			final List<Control> chain = new ArrayList<>(), more = new ArrayList<>();
 			for (Control c : duelExtras)
 				(c.has(F_TOGGLE) ? chain : more).add(c);
+			final List<View> tools = new ArrayList<>();
 			if (!chain.isEmpty())
-				duelFlow.addView(chainToggle(chain));
-			if (duel) {
-				duelFlow.addView(button(moreOpen ? "\u25B4 Less" : "\u22EF More", 13, true, false, true, null, () -> {
-					moreOpen = !moreOpen;
-					lastKey = null;
-					bindControls();
-				}));
-				if (moreOpen) {
-					for (Control c : more)
-						duelFlow.addView(button(c, 13, true));
-					duelFlow.addView(button("\u2699 Game menu", 13, true, panelShown, true, null,
-							() -> callNative(EpNativeActivity::dualScreenTogglePanel)));
-				}
-			} else {
-				for (Control c : more)
-					duelFlow.addView(button(c, 13, true));
+				tools.add(chainToggle(chain));
+			for (Control c : more)
+				tools.add(button(c, 13, true));
+			if (duel)
+				tools.add(button("\u2699 Menu", 13, true, panelShown, true, null,
+						() -> callNative(EpNativeActivity::dualScreenTogglePanel)));
+			for (View v : tools) {
+				final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+				if (toolsRow.getChildCount() > 0)
+					lp.leftMargin = dp(5);
+				toolsRow.addView(v, lp);
 			}
-			duelFlow.setVisibility(duelFlow.getChildCount() == 0 ? View.GONE : View.VISIBLE);
+			toolsRow.setVisibility(!tools.isEmpty() && !asking ? View.VISIBLE : View.GONE);
 			pilesFlow.removeAllViews();
+			pilesRow.removeAllViews();
 			if (duel) {
-				// One row: whose cards, then which pile. Yours open like tapping the pile on the
-				// field (Special Summon / Activate / List); the opponent's are view only.
+				// whose cards, then which pile: each one opens straight away
 				final var who = new LinearLayout(getContext());
-				who.setOrientation(LinearLayout.HORIZONTAL);
+				who.setOrientation(LinearLayout.VERTICAL);
 				final var whoBg = new GradientDrawable();
 				whoBg.setCornerRadius(dp(4));
 				whoBg.setStroke(dp(1), T.btnEdge);
@@ -2948,44 +3112,46 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					final var t = label(13, pilesOpponent == opp ? T.btnText : T.subtle);
 					t.setTypeface(Typeface.DEFAULT_BOLD);
 					t.setText(opp ? "Opponent" : "You");
-					t.setPadding(dp(12), dp(6), dp(12), dp(6));
+					t.setGravity(Gravity.CENTER);
+					t.setPadding(dp(12), dp(5), dp(12), dp(5));
 					if (pilesOpponent == opp) {
-						final var on = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{T.btnTop, T.btnBottom});
+						final var on = new GradientDrawable();
+						on.setColor(T.highlight);
 						on.setCornerRadius(dp(3));
 						t.setBackground(on);
+						t.setTextColor(T.onHighlight);
 					}
 					t.setOnClickListener(v -> {
 						pilesOpponent = opp;
 						lastKey = null;
 						bindControls();
 					});
-					who.addView(t);
+					who.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 				}
-				pilesFlow.addView(who);
-				if (!pilesOpponent) {
-					final String[] own = {"Extra Deck", "Graveyard", "Banished", "Deck"};
-					final int[] ownLoc = {0x40, 0x10, 0x20, 0x01};
-					for (int i = 0; i < own.length; i++) {
-						final int loc = ownLoc[i];
-						pilesFlow.addView(button(own[i], 13, true, false, true, null,
-								() -> callNative(() -> EpNativeActivity.dualScreenOpenPile(loc))));
+				pilesRow.addView(who, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+				final String[] names = pilesOpponent ? new String[]{"Extra\nDeck", "Grave-\nyard", "Banished", "Materials"}
+						: new String[]{"Extra\nDeck", "Grave-\nyard", "Banished", "Deck", "Materials"};
+				for (int i = 0; i < names.length; i++) {
+					final Runnable open;
+					if (pilesOpponent) {
+						final int which = new int[]{6, 4, 5, 7}[i];
+						open = () -> callNative(() -> EpNativeActivity.dualScreenPile(which));
+					} else if (i == 4) {
+						open = () -> callNative(() -> EpNativeActivity.dualScreenPile(3));
+					} else {
+						final int loc = new int[]{0x40, 0x10, 0x20, 0x01}[i];
+						open = () -> callNative(() -> EpNativeActivity.dualScreenOpenPile(loc));
 					}
-					pilesFlow.addView(button("Materials", 13, true, false, true, null,
-							() -> callNative(() -> EpNativeActivity.dualScreenPile(3))));
-				} else {
-					final String[] opp = {"Extra Deck", "Graveyard", "Banished", "Materials"};
-					final int[] oppKey = {6, 4, 5, 7};
-					for (int i = 0; i < opp.length; i++) {
-						final int which = oppKey[i];
-						pilesFlow.addView(button(opp[i], 13, true, false, true, null,
-								() -> callNative(() -> EpNativeActivity.dualScreenPile(which))));
-					}
+					final View b = button(names[i].replace("\n", " "), 14, false, false, true, null, open);
+					b.setMinimumHeight(dp(56));
+					final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+					lp.leftMargin = dp(6);
+					pilesRow.addView(b, lp);
 				}
 			}
-			// Card actions always show; piles and duel options wait while a question is open
-			pilesTitle.setVisibility(duel && !asking ? View.VISIBLE : View.GONE);
-			pilesFlow.setVisibility(duel && !asking ? View.VISIBLE : View.GONE);
-			duelFlow.setVisibility(duelFlow.getChildCount() > 0 && !asking ? View.VISIBLE : View.GONE);
+			// Card actions always show; piles wait while a question is open
+			pilesRow.setVisibility(duel && !asking ? View.VISIBLE : View.GONE);
+			pilesFlow.setVisibility(View.GONE);
 			show(actionsPanel, !fullList && (!actions.isEmpty() || (duel && !asking)));
 		}
 
@@ -3468,8 +3634,14 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			t.setTypeface(Typeface.DEFAULT_BOLD);
 			t.setText(c.label);
 			row.addView(t);
-			if (pressable && !current)
+			if (pressable && !current) {
 				row.setOnClickListener(v -> click(c.index));
+				Fx.pressable(row);
+			}
+			if (current && !c.label.equals(lastPhase)) {
+				lastPhase = c.label;
+				Fx.pulse(row);
+			}
 			final var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 			lp.leftMargin = lp.rightMargin = dp(3);
 			row.setLayoutParams(lp);
@@ -3478,9 +3650,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 		private void addLegend(String which, String what) {
 			final var g = glyph(which);
-			((LinearLayout.LayoutParams) g.getLayoutParams()).leftMargin = dp(10);
+			((LinearLayout.LayoutParams) g.getLayoutParams()).leftMargin = dp(8);
 			legend.addView(g);
-			final var t = label(12, T.subtle);
+			final var t = label(11, T.subtle);
 			t.setText(what);
 			t.setPadding(dp(5), 0, 0, 0);
 			legend.addView(t);
