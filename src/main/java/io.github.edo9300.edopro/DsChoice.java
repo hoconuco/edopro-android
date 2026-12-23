@@ -107,6 +107,7 @@ abstract class DsChoice extends DsNav {
 		choiceActive = hasCards || !ds.prompts.isEmpty() || !asks.isEmpty() || ds.fieldCancel || ds.zones != null;
 		if (!hasCards)
 			cardsDetailOn = false;
+		refreshCardsDetail();
 		if (!choiceActive) {
 			wasChoosing = false;
 			lastChoiceKey = "";
@@ -128,6 +129,7 @@ abstract class DsChoice extends DsNav {
 		lastChoiceKey = choiceKey;
 		if (fresh)
 			cardsDetailOn = false; // the previous question's card text doesn't belong here
+		refreshCardsDetail();
 		wasChoosing = true;
 		if (entering)
 			Fx.rise(cardsPanel);

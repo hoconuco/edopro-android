@@ -72,6 +72,19 @@ abstract class DsBase extends Presentation {
 	abstract List<View> candidates();
 	abstract View nearest(Rect to);
 	abstract void updateRing();
+
+	/** The text line under a card choice: only for a card you tapped in the list that is open now. */
+	void refreshCardsDetail() {
+		if (cardsDetail == null)
+			return;
+		boolean inList = false;
+		for (CardEntry c : ds.cardList)
+			if (c.code != 0 && c.code == ds.cardCode)
+				inList = true;
+		final boolean on = cardsDetailOn && inList && !ds.cardName.isEmpty();
+		cardsDetail.setText(on ? ds.cardName + " \u2014 " + ds.cardText : "");
+		cardsDetail.setVisibility(on ? View.VISIBLE : View.GONE);
+	}
 	abstract void buildStatus(LinearLayout root);
 	abstract void buildDeckHeader(LinearLayout root);
 	abstract void buildThemes();

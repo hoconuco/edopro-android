@@ -498,10 +498,7 @@ final class CompanionScreen extends DsMenu {
 			lastKey = null; // the add/remove strip shows the card's name
 			bindControls();
 		}
-		if (cardsDetail != null) {
-			cardsDetail.setText(cardsDetailOn && !ds.cardName.isEmpty() ? ds.cardName + " — " + ds.cardText : "");
-			cardsDetail.setVisibility(cardsDetailOn && !ds.cardName.isEmpty() ? View.VISIBLE : View.GONE);
-		}
+		refreshCardsDetail();
 	}
 
 	String[] tabNames() {
