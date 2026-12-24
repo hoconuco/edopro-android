@@ -302,7 +302,7 @@ abstract class DsNav extends DsKeyboard {
 	/** The focus ring is drawn as the focused view's own foreground, so it scrolls, animates and
 	 *  clips together with it and stays underneath overlays like the full card view. */
 	private View ringOn;
-	private GradientDrawable ringDrawable;
+	private HudDrawable ringDrawable;
 
 	private void ringTo(View v) {
 		if (ringOn == v)
@@ -313,7 +313,7 @@ abstract class DsNav extends DsKeyboard {
 		if (v == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M)
 			return;
 		if (ringDrawable == null) {
-			ringDrawable = new GradientDrawable();
+			ringDrawable = new HudDrawable();
 			ringDrawable.setCornerRadius(dp(4));
 			ringDrawable.setStroke(dp(3), ds.T.highlight);
 		}

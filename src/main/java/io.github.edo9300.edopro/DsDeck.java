@@ -98,7 +98,7 @@ abstract class DsDeck extends DsDuel {
 		deckDirty.setTypeface(uiBold());
 		deckDirty.setText("\u25CF UNSAVED");
 		deckDirty.setPadding(dp(8), dp(3), dp(8), dp(3));
-		final var badge = new GradientDrawable();
+		final var badge = new HudDrawable();
 		badge.setColor(ds.T.highlight);
 		badge.setCornerRadius(dp(3));
 		deckDirty.setBackground(badge);
@@ -352,7 +352,7 @@ abstract class DsDeck extends DsDuel {
 		t.setSingleLine(true);
 		t.setEllipsize(TextUtils.TruncateAt.END);
 		t.setPadding(dp(10), dp(5), dp(10), dp(5));
-		final var bg = new GradientDrawable();
+		final var bg = new HudDrawable();
 		bg.setCornerRadius(dp(4));
 		if (on)
 			bg.setColor(ds.T.highlight);
@@ -390,7 +390,7 @@ abstract class DsDeck extends DsDuel {
 			badge.setTypeface(uiBold());
 			badge.setText("\u25CF UNSAVED");
 			badge.setPadding(dp(8), dp(5), dp(8), dp(5));
-			final var bb = new GradientDrawable();
+			final var bb = new HudDrawable();
 			bb.setColor(ds.T.highlight);
 			bb.setCornerRadius(dp(3));
 			badge.setBackground(bb);
@@ -406,7 +406,7 @@ abstract class DsDeck extends DsDuel {
 		tile.setGravity(Gravity.CENTER_HORIZONTAL);
 		tile.setTag(code);
 		final var frame = new FrameLayout(getContext());
-		final var bg = new GradientDrawable();
+		final var bg = new HudDrawable();
 		bg.setCornerRadius(dp(2));
 		bg.setColor(Color.argb(80, 0, 0, 0));
 		bg.setStroke(dp(selected ? 3 : 1), selected ? ds.T.highlight : ds.T.border);
@@ -430,7 +430,7 @@ abstract class DsDeck extends DsDuel {
 			badge.setTypeface(uiBold());
 			badge.setText("\u00D7" + count);
 			badge.setPadding(dp(5), dp(1), dp(5), dp(1));
-			final var bb = new GradientDrawable();
+			final var bb = new HudDrawable();
 			bb.setCornerRadius(dp(3));
 			bb.setColor(ds.T.highlight);
 			badge.setBackground(bb);

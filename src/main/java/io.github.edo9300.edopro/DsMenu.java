@@ -71,7 +71,7 @@ abstract class DsMenu extends DsDeck {
 		matchRow.setOrientation(LinearLayout.HORIZONTAL);
 		matchRow.setGravity(Gravity.CENTER_VERTICAL);
 		matchRow.setPadding(dp(12), dp(10), dp(12), dp(10));
-		final var mbg = new GradientDrawable();
+		final var mbg = new HudDrawable();
 		mbg.setCornerRadius(dp(4));
 		mbg.setColor(ds.T.panel);
 		mbg.setStroke(dp(1), ds.T.border);
@@ -88,12 +88,12 @@ abstract class DsMenu extends DsDeck {
 		matchRow.addView(mcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 		// a small pill switch
 		final var sw = new FrameLayout(getContext());
-		final var track = new GradientDrawable();
+		final var track = new HudDrawable();
 		track.setCornerRadius(dp(4));
 		track.setColor(match ? ds.T.highlight : Color.argb(70, 255, 255, 255));
 		sw.setBackground(track);
 		final var knob = new View(getContext());
-		final var kb = new GradientDrawable();
+		final var kb = new HudDrawable();
 		kb.setShape(GradientDrawable.OVAL);
 		kb.setColor(match ? ds.T.onHighlight : Color.WHITE);
 		knob.setBackground(kb);
@@ -131,7 +131,7 @@ abstract class DsMenu extends DsDeck {
 			row.setOrientation(LinearLayout.HORIZONTAL);
 			row.setGravity(Gravity.CENTER_VERTICAL);
 			row.setPadding(dp(10), dp(10), dp(10), dp(10));
-			final var bg = new GradientDrawable();
+			final var bg = new HudDrawable();
 			bg.setCornerRadius(dp(4));
 			bg.setColor(theme.panel);
 			bg.setStroke(dp(theme == ds.T ? 2 : 1), theme == ds.T ? theme.highlight : theme.border);
@@ -150,7 +150,7 @@ abstract class DsMenu extends DsDeck {
 			dots.setOrientation(LinearLayout.HORIZONTAL);
 			for (int c : new int[]{theme.btnTop, theme.accent, theme.highlight, theme.border}) {
 				final var d = new View(getContext());
-				final var dd = new GradientDrawable();
+				final var dd = new HudDrawable();
 				dd.setShape(GradientDrawable.OVAL);
 				dd.setColor(c);
 				d.setBackground(dd);
@@ -208,7 +208,7 @@ abstract class DsMenu extends DsDeck {
 	View settingRow(int idx, String kind, String name, String value, String extra) {
 		final var row = new LinearLayout(getContext());
 		row.setOrientation(LinearLayout.VERTICAL);
-		final var bg = new GradientDrawable();
+		final var bg = new HudDrawable();
 		bg.setColor(ds.T.btnBottom);
 		bg.setCornerRadius(dp(4));
 		bg.setStroke(dp(1), ds.T.border);
@@ -236,7 +236,7 @@ abstract class DsMenu extends DsDeck {
 				pill.setText(cur != 0 ? "ON" : "OFF");
 				pill.setGravity(Gravity.CENTER);
 				pill.setPadding(dp(14), dp(5), dp(14), dp(5));
-				final var pb = new GradientDrawable();
+				final var pb = new HudDrawable();
 				pb.setCornerRadius(dp(20));
 				if (cur != 0)
 					pb.setColor(ds.T.highlight);

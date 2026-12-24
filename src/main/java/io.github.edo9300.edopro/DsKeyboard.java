@@ -74,7 +74,7 @@ abstract class DsKeyboard extends DsBase {
 		final var field = new LinearLayout(getContext());
 		field.setOrientation(LinearLayout.HORIZONTAL);
 		field.setGravity(Gravity.CENTER_VERTICAL);
-		final var fieldBg = new GradientDrawable();
+		final var fieldBg = new HudDrawable();
 		fieldBg.setColor(ds.T.panel);
 		fieldBg.setStroke(dp(2), ds.T.highlight);
 		fieldBg.setCornerRadius(dp(3));
@@ -258,7 +258,7 @@ abstract class DsKeyboard extends DsBase {
 			t.setCompoundDrawablePadding(0);
 		}
 		final boolean special = k.length() > 1 || k.equals("\u21E7") || k.equals("\u232B");
-		final var bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+		final var bg = new HudDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
 				special ? new int[]{ds.T.btnBottom, ds.T.btnBottom} : new int[]{ds.T.btnTop, ds.T.btnBottom});
 		bg.setCornerRadius(dp(3));
 		bg.setStroke(dp(1), k.equals("\u23CE") || (k.equals("\u21E7") && kbShift) ? ds.T.highlight : ds.T.btnEdge);

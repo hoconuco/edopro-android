@@ -100,7 +100,7 @@ final class CompanionScreen extends DsMenu {
 		frame.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 		buildOverlays(frame);
 		navRing = new View(getContext());
-		final var ring = new GradientDrawable();
+		final var ring = new HudDrawable();
 		ring.setCornerRadius(dp(4));
 		ring.setStroke(dp(3), ds.T.highlight);
 		navRing.setBackground(ring);
@@ -341,7 +341,7 @@ final class CompanionScreen extends DsMenu {
 		toast = label(15, ds.T.onHighlight);
 		toast.setTypeface(uiBold());
 		toast.setPadding(dp(14), dp(8), dp(14), dp(8));
-		final var tb = new GradientDrawable();
+		final var tb = new HudDrawable();
 		tb.setColor(ds.T.highlight);
 		tb.setCornerRadius(dp(3));
 		toast.setBackground(tb);
@@ -588,7 +588,7 @@ final class CompanionScreen extends DsMenu {
 			tabs[i].setText(names[i]);
 			tabs[i].setTextColor(on ? ds.T.btnText : ds.T.subtle);
 			if (on) {
-				final var bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{ds.T.btnTop, ds.T.btnBottom});
+				final var bg = new HudDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{ds.T.btnTop, ds.T.btnBottom});
 				bg.setCornerRadius(dp(3));
 				bg.setStroke(dp(1), ds.T.btnEdge);
 				tabs[i].setBackground(bg);

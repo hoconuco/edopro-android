@@ -94,7 +94,7 @@ abstract class DsDuel extends DsChoice {
 	View segmented(List<Control> options) {
 		final var row = new LinearLayout(getContext());
 		row.setOrientation(LinearLayout.HORIZONTAL);
-		final var bg = new GradientDrawable();
+		final var bg = new HudDrawable();
 		bg.setCornerRadius(dp(4));
 		bg.setStroke(dp(1), ds.T.btnEdge);
 		row.setBackground(bg);
@@ -106,7 +106,7 @@ abstract class DsDuel extends DsChoice {
 			t.setText(c.label);
 			t.setPadding(dp(10), dp(6), dp(10), dp(6));
 			if (on) {
-				final var ob = new GradientDrawable();
+				final var ob = new HudDrawable();
 				ob.setCornerRadius(dp(3));
 				ob.setColor(ds.T.highlight);
 				t.setBackground(ob);
@@ -215,7 +215,7 @@ abstract class DsDuel extends DsChoice {
 			// whose cards, then which pile: each one opens straight away
 			final var who = new LinearLayout(getContext());
 			who.setOrientation(LinearLayout.VERTICAL);
-			final var whoBg = new GradientDrawable();
+			final var whoBg = new HudDrawable();
 			whoBg.setCornerRadius(dp(4));
 			whoBg.setStroke(dp(1), ds.T.btnEdge);
 			who.setBackground(whoBg);
@@ -228,7 +228,7 @@ abstract class DsDuel extends DsChoice {
 				t.setGravity(Gravity.CENTER);
 				t.setPadding(dp(12), dp(5), dp(12), dp(5));
 				if (pilesOpponent == opp) {
-					final var on = new GradientDrawable();
+					final var on = new HudDrawable();
 					on.setColor(ds.T.highlight);
 					on.setCornerRadius(dp(3));
 					t.setBackground(on);
@@ -289,7 +289,7 @@ abstract class DsDuel extends DsChoice {
 		row.setOrientation(LinearLayout.HORIZONTAL);
 		row.setGravity(Gravity.CENTER);
 		row.setPadding(dp(12), dp(6), dp(12), dp(6));
-		final var bg = new GradientDrawable();
+		final var bg = new HudDrawable();
 		bg.setCornerRadius(dp(6));
 		if (current) {
 			bg.setColor(ds.T.highlight);
@@ -335,7 +335,7 @@ abstract class DsDuel extends DsChoice {
 			final boolean active = live && (side == 0) == mine;
 			if (active) {
 				final int c = side == 0 ? ds.T.lpSelf : ds.T.lpOpp;
-				final var bg = new GradientDrawable();
+				final var bg = new HudDrawable();
 				bg.setCornerRadius(dp(5));
 				bg.setColor(Color.argb(56, Color.red(c), Color.green(c), Color.blue(c)));
 				bg.setStroke(dp(2), c);

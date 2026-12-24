@@ -214,7 +214,7 @@ abstract class DsChoice extends DsNav {
 			tile.setGravity(Gravity.CENTER_HORIZONTAL);
 			tile.setTag(c);
 			final var frame = new AspectFrame(getContext());
-			final var bg = new GradientDrawable();
+			final var bg = new HudDrawable();
 			bg.setCornerRadius(dp(2));
 			bg.setColor(c.code == 0 ? ds.T.btnBottom : Color.argb(80, 0, 0, 0));
 			final boolean marked = c.selected || (ds.sorting && c.order > 0);
@@ -235,7 +235,7 @@ abstract class DsChoice extends DsNav {
 				tick.setTypeface(uiBold());
 				tick.setText(numbered ? String.valueOf(c.order) : "\u2713");
 				tick.setGravity(Gravity.CENTER);
-				final var tb = new GradientDrawable();
+				final var tb = new HudDrawable();
 				tb.setShape(GradientDrawable.OVAL);
 				tb.setColor(ds.T.highlight);
 				tb.setStroke(dp(2), Color.argb(200, 0, 0, 0));
@@ -325,7 +325,7 @@ abstract class DsChoice extends DsNav {
 		cell.setTypeface(uiBold());
 		cell.setGravity(Gravity.CENTER);
 		cell.setText(name);
-		final var bg = new GradientDrawable();
+		final var bg = new HudDrawable();
 		bg.setCornerRadius(dp(3));
 		if (on) {
 			bg.setColor(ds.T.highlight);

@@ -203,11 +203,13 @@ abstract class DsBase extends Presentation {
 		return t;
 	}
 
-	GradientDrawable panelBg() {
-		final var d = new GradientDrawable();
+	HudDrawable panelBg() {
+		final var d = new HudDrawable();
 		d.setColor(ds.T.panel);
-		d.setCornerRadius(dp(4));
+		d.setCornerRadius(dp(5));
 		d.setStroke(dp(1), ds.T.border);
+		// a short bar in the theme's accent on the top edge
+		d.setAccentBar(Color.argb(170, Color.red(ds.T.highlight), Color.green(ds.T.highlight), Color.blue(ds.T.highlight)));
 		return d;
 	}
 
@@ -220,11 +222,11 @@ abstract class DsBase extends Presentation {
 	}
 
 	Drawable buttonBg(boolean highlight) {
-		final var normal = new GradientDrawable();
+		final var normal = new HudDrawable();
 		normal.setColor(ds.T.btnBottom);
 		normal.setCornerRadius(dp(4));
 		normal.setStroke(dp(highlight ? 2 : 1), highlight ? ds.T.highlight : ds.T.btnEdge);
-		final var pressed = new GradientDrawable();
+		final var pressed = new HudDrawable();
 		pressed.setColor(ds.T.btnPressed);
 		pressed.setCornerRadius(dp(4));
 		pressed.setStroke(dp(2), ds.T.highlight);
@@ -246,7 +248,7 @@ abstract class DsBase extends Presentation {
 		g.setTypeface(uiBold());
 		g.setGravity(Gravity.CENTER);
 		g.setText(which);
-		final var bg = new GradientDrawable();
+		final var bg = new HudDrawable();
 		int color = Color.rgb(90, 90, 110);
 		final boolean nin = ds.nintendoLayout();
 		// Nintendo: red A, yellow B, blue X, green Y. Xbox: green A, red B, blue X, yellow Y.
@@ -454,7 +456,7 @@ abstract class DsBase extends Presentation {
 			v.setTypeface(it.selected ? uiBold() : Typeface.DEFAULT);
 			v.setTextColor(it.selected ? ds.T.highlight : ds.T.text);
 			if (it.selected) {
-				final var bg = new GradientDrawable();
+				final var bg = new HudDrawable();
 				bg.setCornerRadius(dp(3));
 				bg.setColor(Color.argb(40, Color.red(ds.T.highlight), Color.green(ds.T.highlight), Color.blue(ds.T.highlight)));
 				v.setBackground(bg);
