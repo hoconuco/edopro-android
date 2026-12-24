@@ -22,10 +22,10 @@ final class PadBindings {
 	}
 
 	static final Action[] ACTIONS = {
-			new Action("confirm", "Confirm / Yes", "Yes, OK, summon, activate; clicks on the field", false),
-			new Action("cancel", "Cancel / No / Back", "No, cancel, close; steps back in menus", false),
+			new Action("confirm", "Confirm / Yes", "Yes, OK, Attack, the first card action (Summon, Activate)", false),
+			new Action("cancel", "Cancel / No / Back", "No, cancel, Defense; steps back in menus", false),
 			new Action("primary", "Main action", "The highlighted action on the bottom screen", false),
-			new Action("secondary", "Second action", "The other choice in a question", false),
+			new Action("secondary", "Second action", "The second card action (Set) and the other answer", false),
 			new Action("toggle", "Field \u2194 buttons", "Move between the top-screen cursor and the bottom screen", false),
 			new Action("shortcut", "Shortcut", "Extra Deck in duels, Save in the deck editor", false),
 			new Action("phase_prev", "Previous phase", "Also the cursor left in the keyboard", false),

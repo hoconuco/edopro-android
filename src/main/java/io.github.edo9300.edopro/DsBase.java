@@ -410,8 +410,9 @@ abstract class DsBase extends Presentation {
 	View button(Control c, float sp, boolean compact) {
 		String hint = null;
 		final boolean question = c.group == G_PROMPT; // answers: A says yes, B says no
+		final boolean action = c.group == G_ACTION;   // card actions: A the first, X the second
 		switch (c.role) {
-			case R_PRIMARY: hint = question ? "A" : "Y"; break;
+			case R_PRIMARY: hint = question || action ? "A" : "Y"; break;
 			case R_SECONDARY: hint = question ? "B" : "X"; break;
 			case R_PHASE_L: hint = "L"; break;
 			case R_PHASE_R: hint = "R"; break;

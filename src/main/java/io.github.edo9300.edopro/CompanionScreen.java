@@ -58,6 +58,8 @@ import static io.github.edo9300.edopro.DualScreen.*;
 /** Puts the companion screen together: layout, tabs, overlays and binding the latest game state. */
 @TargetApi(Build.VERSION_CODES.JELLY_BEAN_MR1)
 final class CompanionScreen extends DsMenu {
+	private LinearLayout cardInfoColumn;
+
 	CompanionScreen(DualScreen ds, Context outer, Display display) {
 		super(ds, outer, display);
 	}
@@ -139,12 +141,14 @@ final class CompanionScreen extends DsMenu {
 		});
 		image.setOnClickListener(v -> openViewer());
 		imageFrame.addView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-		placeholder = label(15, ds.T.subtle);
+		placeholder = label(16, ds.T.text);
+		placeholder.setTypeface(uiBold());
 		placeholder.setGravity(Gravity.CENTER);
 		placeholder.setText("Tap or hover a card");
 		imageFrame.addView(placeholder, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 		card.addView(imageFrame, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f));
 		final var info = new LinearLayout(getContext());
+		cardInfoColumn = info;
 		info.setOrientation(LinearLayout.VERTICAL);
 		info.setPadding(dp(14), 0, 0, 0);
 		name = label(21, ds.T.text);
@@ -426,7 +430,8 @@ final class CompanionScreen extends DsMenu {
 	void fillViewerText() {
 		viewerName.setText(ds.cardName);
 		final var sb = new StringBuilder();
-		for (String s : new String[]{ds.cardInfo, ds.cardData, ds.cardSet, ds.cardPasscode}) {
+		// type line and stats only: the archetype and passcode lines are left out
+		for (String s : new String[]{ds.cardInfo, ds.cardData}) {
 			if (s.isEmpty())
 				continue;
 			if (sb.length() > 0)
@@ -472,10 +477,19 @@ final class CompanionScreen extends DsMenu {
 			image.setAlpha(0f);
 			image.animate().alpha(1f).setDuration(160).start();
 		}
-		placeholder.setVisibility(ds.cardImage == null && ds.cardCode == 0 ? View.VISIBLE : View.GONE);
+		final boolean empty = ds.cardImage == null && ds.cardCode == 0;
+		placeholder.setVisibility(empty ? View.VISIBLE : View.GONE);
+		// no card yet: the hint sits in the middle of the whole panel
+		if (cardInfoColumn != null) {
+			cardInfoColumn.setVisibility(empty ? View.GONE : View.VISIBLE);
+			final var lp = (LinearLayout.LayoutParams) ((View) placeholder.getParent()).getLayoutParams();
+			lp.weight = empty ? 1f : 0.42f;
+			((View) placeholder.getParent()).setLayoutParams(lp);
+		}
 		name.setText(ds.cardName);
 		final var sb = new StringBuilder();
-		for (String s : new String[]{ds.cardInfo, ds.cardData, ds.cardSet, ds.cardPasscode}) {
+		// type line and stats only: the archetype and passcode lines are left out
+		for (String s : new String[]{ds.cardInfo, ds.cardData}) {
 			if (s.isEmpty())
 				continue;
 			if (sb.length() > 0)

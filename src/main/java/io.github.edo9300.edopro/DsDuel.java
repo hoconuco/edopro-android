@@ -180,12 +180,15 @@ abstract class DsDuel extends DsChoice {
 			if (c.role == R_PRIMARY && c.has(F_ENABLED))
 				hasPrimary = true;
 		actionsFlow.removeAllViews();
-		boolean first = true;
+		// card actions: the first one on Confirm (A), the second on Second action (X)
+		int nth = 0;
 		for (Control c : actions) {
-			// Y does the first action when nothing else is waiting for confirmation
-			if (first && !hasPrimary && c.has(F_ENABLED)) {
-				c.role = R_PRIMARY;
-				first = false;
+			if (!hasPrimary && c.has(F_ENABLED)) {
+				if (nth == 0)
+					c.role = R_PRIMARY;
+				else if (nth == 1)
+					c.role = R_SECONDARY;
+				nth++;
 			}
 			actionsFlow.addView(button(c, 16, false));
 		}
