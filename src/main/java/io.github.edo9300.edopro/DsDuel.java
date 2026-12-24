@@ -242,8 +242,8 @@ abstract class DsDuel extends DsChoice {
 				who.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 			}
 			pilesRow.addView(who, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-			final String[] names = pilesOpponent ? new String[]{"Extra\nDeck", "Grave-\nyard", "Banished", "Materials"}
-					: new String[]{"Extra\nDeck", "Grave-\nyard", "Banished", "Deck", "Materials"};
+			final String[] names = pilesOpponent ? new String[]{"Extra Deck", "Graveyard", "Banished", "Materials"}
+					: new String[]{"Extra Deck", "Graveyard", "Banished", "Deck", "Materials"};
 			for (int i = 0; i < names.length; i++) {
 				final Runnable open;
 				if (pilesOpponent) {

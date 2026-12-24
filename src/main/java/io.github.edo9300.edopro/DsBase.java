@@ -287,8 +287,12 @@ abstract class DsBase extends Presentation {
 			((LinearLayout.LayoutParams) g.getLayoutParams()).rightMargin = dp(8);
 			row.addView(g);
 		}
-		final var t = label(sp, ds.T.btnText);
+		// one line, always: if the label is too long for the button it gets a little smaller instead
+		final var t = new FitText(getContext());
 		t.setTypeface(uiBold());
+		t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+		t.setTextColor(ds.T.btnText);
+		t.setSingleLine(true);
 		t.setText(withIcon(t, text, ds.T.btnText));
 
 		row.addView(t);
@@ -359,6 +363,47 @@ abstract class DsBase extends Presentation {
 			}
 		}
 		return text;
+	}
+
+	/** A one-line label that shrinks its text (down to 70%) rather than wrap or grow its button. */
+	static final class FitText extends TextView {
+		private float base = -1;
+		private boolean fitting = false;
+		private final android.graphics.Paint probe = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+		FitText(Context c) {
+			super(c);
+		}
+
+		@Override
+		public void setTextSize(int unit, float size) {
+			super.setTextSize(unit, size);
+			if (!fitting)
+				base = getTextSize();
+		}
+
+		@Override
+		protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+			if (base > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+				final Drawable[] d = getCompoundDrawables();
+				final int icon = d[0] != null ? d[0].getBounds().width() + getCompoundDrawablePadding() : 0;
+				final float room = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight() - icon;
+				final String text = getText().toString();
+				probe.set(getPaint());
+				float size = base;
+				probe.setTextSize(size);
+				while (room > 0 && size > base * 0.7f && probe.measureText(text) > room) {
+					size -= base * 0.05f;
+					probe.setTextSize(size);
+				}
+				if (Math.abs(size - getTextSize()) > 0.5f) {
+					fitting = true;
+					super.setTextSize(TypedValue.COMPLEX_UNIT_PX, size);
+					fitting = false;
+				}
+			}
+			super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+		}
 	}
 
 	/** A button that presses the matching button in the game. */
