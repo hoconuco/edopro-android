@@ -90,12 +90,12 @@ abstract class DsDeck extends DsDuel {
 		top.setOrientation(LinearLayout.HORIZONTAL);
 		top.setGravity(Gravity.CENTER_VERTICAL);
 		deckName = label(18, ds.T.text);
-		deckName.setTypeface(Typeface.DEFAULT_BOLD);
+		deckName.setTypeface(uiBold());
 		deckName.setSingleLine(true);
 		deckName.setEllipsize(TextUtils.TruncateAt.END);
 		top.addView(deckName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 		deckDirty = label(12, ds.T.onHighlight);
-		deckDirty.setTypeface(Typeface.DEFAULT_BOLD);
+		deckDirty.setTypeface(uiBold());
 		deckDirty.setText("\u25CF UNSAVED");
 		deckDirty.setPadding(dp(8), dp(3), dp(8), dp(3));
 		final var badge = new GradientDrawable();
@@ -113,7 +113,7 @@ abstract class DsDeck extends DsDuel {
 		confirmRow = new LinearLayout(getContext());
 		confirmRow.setOrientation(LinearLayout.VERTICAL);
 		confirmText = label(14, ds.T.highlight);
-		confirmText.setTypeface(Typeface.DEFAULT_BOLD);
+		confirmText.setTypeface(uiBold());
 		confirmRow.addView(confirmText, matchWrap(dp(6)));
 		deckHeader.addView(confirmRow);
 		root.addView(deckHeader, matchWrap(0));
@@ -347,8 +347,8 @@ abstract class DsDeck extends DsDuel {
 
 	View chip(String text, boolean on, Runnable onTap) {
 		final var t = label(13, on ? ds.T.onHighlight : ds.T.text);
-		t.setTypeface(Typeface.DEFAULT_BOLD);
-		t.setText(text);
+		t.setTypeface(uiBold());
+		t.setText(withIcon(t, text, on ? ds.T.onHighlight : ds.T.text));
 		t.setSingleLine(true);
 		t.setEllipsize(TextUtils.TruncateAt.END);
 		t.setPadding(dp(10), dp(5), dp(10), dp(5));
@@ -387,7 +387,7 @@ abstract class DsDeck extends DsDuel {
 				() -> callNative(EpNativeActivity::dualScreenEditDeckName)));
 		if (ds.deckInfo.dirty) {
 			final var badge = label(12, ds.T.onHighlight);
-			badge.setTypeface(Typeface.DEFAULT_BOLD);
+			badge.setTypeface(uiBold());
 			badge.setText("\u25CF UNSAVED");
 			badge.setPadding(dp(8), dp(5), dp(8), dp(5));
 			final var bb = new GradientDrawable();
@@ -427,7 +427,7 @@ abstract class DsDeck extends DsDuel {
 		frame.addView(loading, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 		if (count > 1) {
 			final var badge = label(12, ds.T.onHighlight);
-			badge.setTypeface(Typeface.DEFAULT_BOLD);
+			badge.setTypeface(uiBold());
 			badge.setText("\u00D7" + count);
 			badge.setPadding(dp(5), dp(1), dp(5), dp(1));
 			final var bb = new GradientDrawable();

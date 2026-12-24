@@ -188,6 +188,7 @@ abstract class DsBase extends Presentation {
 
 	TextView label(float sp, int color) {
 		final var tv = new TextView(getContext());
+		tv.setTypeface(uiRegular());
 		tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
 		tv.setTextColor(color);
 		return tv;
@@ -195,7 +196,7 @@ abstract class DsBase extends Presentation {
 
 	TextView heading(String s) {
 		final var t = label(12, ds.T.subtle);
-		t.setTypeface(Typeface.DEFAULT_BOLD);
+		t.setTypeface(uiBold());
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
 			t.setLetterSpacing(0.14f);
 		t.setText(s.toUpperCase(Locale.ROOT));
@@ -242,7 +243,7 @@ abstract class DsBase extends Presentation {
 	/** A controller glyph, coloured like the Duo's face buttons. */
 	TextView glyph(String which) {
 		final var g = label(12, Color.WHITE);
-		g.setTypeface(Typeface.DEFAULT_BOLD);
+		g.setTypeface(uiBold());
 		g.setGravity(Gravity.CENTER);
 		g.setText(which);
 		final var bg = new GradientDrawable();
@@ -284,8 +285,8 @@ abstract class DsBase extends Presentation {
 			row.addView(g);
 		}
 		final var t = label(sp, ds.T.btnText);
-		t.setTypeface(Typeface.DEFAULT_BOLD);
-		t.setText(text);
+		t.setTypeface(uiBold());
+		t.setText(withIcon(t, text, ds.T.btnText));
 
 		row.addView(t);
 		row.setAlpha(enabled ? 1f : 0.4f);
@@ -298,12 +299,72 @@ abstract class DsBase extends Presentation {
 		return row;
 	}
 
+	/* ---- monochrome icons: a leading symbol in a label becomes a vector icon in the text colour ---- */
+	private static final String[][] ICONS = {
+			{"\uD83D\uDCC2", "open"}, {"\uD83D\uDCCB", "banlist"}, {"\u270E", "rename"}, {"\uD83D\uDCBE", "save"},
+			{"\uD83D\uDD0D", "search"}, {"\u21BA", "reset"}, {"\u2699", "menu"}, {"\u26D3", "chain"},
+			{"\u25A4", "category"}, {"\u2605", "star"}, {"\u2715", "close"}, {"\uFF0B", "plus"}, {"\uFF0D", "minus"},
+			{"\u270A", "rock"}, {"\u270B", "paper"}, {"\u270C", "scissors"}, {"\uD83C\uDF10", "globe"},
+			{"\u22EF", "more"}, {"\u2190", "back"},
+	};
+
+	private int iconRes(String name) {
+		switch (name) {
+			case "open": return R.drawable.ic_ds_open;
+			case "banlist": return R.drawable.ic_ds_banlist;
+			case "rename": return R.drawable.ic_ds_rename;
+			case "save": return R.drawable.ic_ds_save;
+			case "search": return R.drawable.ic_ds_search;
+			case "reset": return R.drawable.ic_ds_reset;
+			case "menu": return R.drawable.ic_ds_menu;
+			case "chain": return R.drawable.ic_ds_chain;
+			case "category": return R.drawable.ic_ds_category;
+			case "star": return R.drawable.ic_ds_star;
+			case "close": return R.drawable.ic_ds_close;
+			case "plus": return R.drawable.ic_ds_plus;
+			case "minus": return R.drawable.ic_ds_minus;
+			case "rock": return R.drawable.ic_ds_rock;
+			case "paper": return R.drawable.ic_ds_paper;
+			case "scissors": return R.drawable.ic_ds_scissors;
+			case "globe": return R.drawable.ic_ds_globe;
+			case "more": return R.drawable.ic_ds_more;
+			default: return R.drawable.ic_ds_back;
+		}
+	}
+
+	/** Swaps a leading emoji/symbol for a tinted icon on the left of the text; returns the rest. */
+	String withIcon(TextView t, String text, int color) {
+		if (text == null)
+			return "";
+		for (String[] icon : ICONS) {
+			if (!text.startsWith(icon[0]))
+				continue;
+			String rest = text.substring(icon[0].length());
+			if (rest.startsWith("\uFE0F"))
+				rest = rest.substring(1);
+			try {
+				final var d = getContext().getResources().getDrawable(iconRes(icon[1])).mutate();
+				d.setColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN);
+				final int h = Math.round(t.getTextSize() * 1.1f);
+				final int w = Math.round(h * d.getIntrinsicWidth() / (float) Math.max(1, d.getIntrinsicHeight()));
+				d.setBounds(0, 0, w, h);
+				t.setCompoundDrawables(d, null, null, null);
+				t.setCompoundDrawablePadding(rest.trim().isEmpty() ? 0 : dp(6));
+				return rest.trim();
+			} catch (RuntimeException e) {
+				return text; // keep the symbol if the icon can't be drawn
+			}
+		}
+		return text;
+	}
+
 	/** A button that presses the matching button in the game. */
 	View button(Control c, float sp, boolean compact) {
 		String hint = null;
+		final boolean question = c.group == G_PROMPT; // answers: A says yes, B says no
 		switch (c.role) {
-			case R_PRIMARY: hint = "Y"; break;
-			case R_SECONDARY: hint = "X"; break;
+			case R_PRIMARY: hint = question ? "A" : "Y"; break;
+			case R_SECONDARY: hint = question ? "B" : "X"; break;
 			case R_PHASE_L: hint = "L"; break;
 			case R_PHASE_R: hint = "R"; break;
 			default: break;
@@ -390,7 +451,7 @@ abstract class DsBase extends Presentation {
 			final Item it = items.get(position);
 			v.setPadding(dp(12), dp(10), dp(12), dp(10));
 			v.setText(it.selected ? "\u2713  " + it.name : it.name);
-			v.setTypeface(it.selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+			v.setTypeface(it.selected ? uiBold() : Typeface.DEFAULT);
 			v.setTextColor(it.selected ? ds.T.highlight : ds.T.text);
 			if (it.selected) {
 				final var bg = new GradientDrawable();

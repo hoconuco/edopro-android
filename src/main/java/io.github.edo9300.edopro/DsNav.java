@@ -96,7 +96,8 @@ abstract class DsNav extends DsKeyboard {
 				if (now - lastTabStep < 180)
 					return; // the same press can arrive as a key and as a trigger axis
 				lastTabStep = now;
-				ds.tab = (ds.tab + (cmd.equals("tabnext") ? 1 : 2)) % 3;
+				final int n = ds.tabCount();
+				ds.tab = (ds.tab + (cmd.equals("tabnext") ? 1 : n - 1)) % n;
 				pickerKind = 0;
 				lastKey = null;
 				bindControls();

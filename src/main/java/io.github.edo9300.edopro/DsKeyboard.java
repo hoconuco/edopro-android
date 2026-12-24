@@ -248,9 +248,15 @@ abstract class DsKeyboard extends DsBase {
 		final boolean upper = kbShift && !kbSymbols && k.length() == 1 && Character.isLetter(k.charAt(0));
 		final String label = upper ? k.toUpperCase(Locale.ROOT) : k;
 		final var t = label(k.length() > 2 ? 14 : 19, ds.T.btnText);
-		t.setTypeface(Typeface.DEFAULT_BOLD);
+		t.setTypeface(uiBold());
 		t.setGravity(Gravity.CENTER);
 		t.setText(label);
+		if (k.equals("\uD83C\uDF10")) { // system keyboard key: a monochrome globe, centred
+			t.setText(withIcon(t, k, ds.T.btnText));
+			final var d = t.getCompoundDrawables()[0];
+			t.setCompoundDrawables(null, d, null, null);
+			t.setCompoundDrawablePadding(0);
+		}
 		final boolean special = k.length() > 1 || k.equals("\u21E7") || k.equals("\u232B");
 		final var bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
 				special ? new int[]{ds.T.btnBottom, ds.T.btnBottom} : new int[]{ds.T.btnTop, ds.T.btnBottom});

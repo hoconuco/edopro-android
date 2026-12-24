@@ -154,7 +154,20 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					Color.WHITE, Color.rgb(120, 200, 255), Color.rgb(255, 150, 120)),
 	};
 
-	Theme T = THEMES[1]; // OLED Charcoal (set from prefs in the constructor)
+	Theme T = THEMES[3]; // Abyss Blue (set from prefs in the constructor)
+
+	/** Tabs on this screen: the main menu has two (Home, Settings), the others three. */
+	int tabCount() {
+		return mode.equals("menu") ? 2 : 3;
+	}
+
+	/** The game's cursor takes the theme's accent colour. */
+	void sendAccent() {
+		try {
+			EpNativeActivity.dualScreenSetAccent(T.highlight);
+		} catch (UnsatisfiedLinkError ignored) {
+		}
+	}
 
 	/* Matches the enums in porting_android.cpp */
 	static final int G_PHASE = 0, G_ACTION = 1, G_PROMPT = 2, G_DUEL = 3, G_DECK = 4, G_MENU = 5;
@@ -240,11 +253,33 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		return Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1;
 	}
 
+	/* ---- the bottom screen's font: Fira Sans (OFL, bundled), Roboto if it can't be loaded ---- */
+	private static Typeface fontRegular = Typeface.DEFAULT, fontBold = Typeface.DEFAULT_BOLD;
+
+	static Typeface uiRegular() {
+		return fontRegular;
+	}
+
+	static Typeface uiBold() {
+		return fontBold;
+	}
+
+	private static void loadFonts(android.content.res.AssetManager assets) {
+		try {
+			fontRegular = Typeface.createFromAsset(assets, "ds_fonts/FiraSans-Regular.ttf");
+			fontBold = Typeface.createFromAsset(assets, "ds_fonts/FiraSans-SemiBold.ttf");
+		} catch (RuntimeException e) {
+			Log.w(TAG, "Bundled font not loaded, using the system one", e);
+		}
+	}
+
 	DualScreen(Activity activity) {
 		this.activity = activity;
+		loadFonts(activity.getAssets());
 		this.displayManager = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
 		this.prefs = activity.getSharedPreferences("dual_screen", Context.MODE_PRIVATE);
-		final String themeId = prefs.getString("theme", "oled");
+		// new key: everyone starts on Abyss Blue once; a theme picked afterwards is kept
+		final String themeId = prefs.getString("theme_v2", "abyss");
 		for (Theme t : THEMES)
 			if (t.id.equals(themeId))
 				T = t;
@@ -254,11 +289,12 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		if (theme == T)
 			return;
 		T = theme;
-		prefs.edit().putString("theme", theme.id).apply();
+		prefs.edit().putString("theme_v2", theme.id).apply();
 		// Rebuild the screen with the new colours
 		dismiss();
 		updatePresentation();
 		applyGameBackground();
+		sendAccent();
 	}
 
 	boolean matchGameBackground() {
@@ -274,7 +310,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	static void paintTitle(Canvas canvas, Theme theme, int w, int h) {
 		final float size = h * 0.17f;
 		final var p = new Paint(Paint.ANTI_ALIAS_FLAG);
-		p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+		p.setTypeface(uiBold());
 		p.setTextSize(size);
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
 			p.setLetterSpacing(0.06f);
@@ -462,6 +498,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			presentation.show();
 			setNativeActive(true);
 			setNintendoLayout(nintendoLayout());
+			sendAccent();
 			Log.i(TAG, "Showing companion screen on display " + target.getDisplayId() + " (" + target.getName() + ")");
 		} catch (RuntimeException e) {
 			Log.w(TAG, "Couldn't show companion screen: " + e.getMessage());
@@ -942,7 +979,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 	void nextTab() {
 		ui.post(() -> {
-			tab = (tab + 1) % 3;
+			tab = (tab + 1) % tabCount();
 			if (presentation != null)
 				presentation.bindTabs();
 		});

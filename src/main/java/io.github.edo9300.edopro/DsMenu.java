@@ -79,7 +79,7 @@ abstract class DsMenu extends DsDeck {
 		final var mcol = new LinearLayout(getContext());
 		mcol.setOrientation(LinearLayout.VERTICAL);
 		final var mt = label(16, ds.T.text);
-		mt.setTypeface(Typeface.DEFAULT_BOLD);
+		mt.setTypeface(uiBold());
 		mt.setText("Use on the game screen too");
 		mcol.addView(mt);
 		final var ms = label(12, ds.T.subtle);
@@ -114,7 +114,7 @@ abstract class DsMenu extends DsDeck {
 		final var lcol = new LinearLayout(getContext());
 		lcol.setOrientation(LinearLayout.VERTICAL);
 		final var lt = label(16, ds.T.text);
-		lt.setTypeface(Typeface.DEFAULT_BOLD);
+		lt.setTypeface(uiBold());
 		lt.setText("Controller buttons");
 		lcol.addView(lt);
 		final var ls = label(12, ds.T.subtle);
@@ -143,7 +143,7 @@ abstract class DsMenu extends DsDeck {
 			col.setOrientation(LinearLayout.VERTICAL);
 			col.setPadding(dp(14), 0, 0, 0);
 			final var n = label(17, theme.text);
-			n.setTypeface(Typeface.DEFAULT_BOLD);
+			n.setTypeface(uiBold());
 			n.setText(theme.name);
 			col.addView(n);
 			final var dots = new LinearLayout(getContext());
@@ -232,7 +232,7 @@ abstract class DsMenu extends DsDeck {
 			case "check": {
 				// an on/off switch; the whole row toggles it
 				final var pill = label(13, cur != 0 ? ds.T.onHighlight : ds.T.subtle);
-				pill.setTypeface(Typeface.DEFAULT_BOLD);
+				pill.setTypeface(uiBold());
 				pill.setText(cur != 0 ? "ON" : "OFF");
 				pill.setGravity(Gravity.CENTER);
 				pill.setPadding(dp(14), dp(5), dp(14), dp(5));
@@ -250,7 +250,7 @@ abstract class DsMenu extends DsDeck {
 			case "combo": {
 				final String[] items = extra.split("\u001f", -1);
 				final var now = label(14, ds.T.highlight);
-				now.setTypeface(Typeface.DEFAULT_BOLD);
+				now.setTypeface(uiBold());
 				now.setText((cur >= 0 && cur < items.length ? items[cur] : "") + "  \u25BE");
 				top.addView(now);
 				row.setOnClickListener(x -> {
@@ -282,7 +282,7 @@ abstract class DsMenu extends DsDeck {
 				}
 				final int fMin = min, fMax = Math.max(min + 1, max);
 				final var shown = label(14, ds.T.highlight);
-				shown.setTypeface(Typeface.DEFAULT_BOLD);
+				shown.setTypeface(uiBold());
 				shown.setText(String.valueOf(cur));
 				top.addView(shown);
 				final var bar = new android.widget.SeekBar(getContext());
@@ -308,7 +308,7 @@ abstract class DsMenu extends DsDeck {
 			}
 			default: { // a button inside the settings
 				label.setTextColor(ds.T.btnText);
-				label.setTypeface(Typeface.DEFAULT_BOLD);
+				label.setTypeface(uiBold());
 				label.setGravity(Gravity.CENTER);
 				row.setOnClickListener(x -> setSetting(idx, 0));
 				break;

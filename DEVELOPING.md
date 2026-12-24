@@ -96,3 +96,9 @@ Before sharing the fork publicly, move `fork.jks` out of the repo.
   view Graveyard/Banished/Extra (yours and opponent's), chat, duel log, surrender/exit.
 * Controller: D-pad around both screens, A/B/X/Y, L/R phases, L2/R2 tabs, Back button.
 * Keyboard: type, symbols, shift, cursor with L/R, enter.
+
+## Third-party assets
+
+* Fira Sans (bottom-screen font) — SIL Open Font License, `src/main/assets/ds_fonts/FiraSans-OFL.txt`.
+* Monochrome icons `res/drawable/ic_ds_*.xml` — Material Design Icons by Pictogrammers (Apache 2.0);
+  the rock/paper/scissors hands are Font Awesome Free (CC BY 4.0, © Fonticons, Inc.).

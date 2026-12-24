@@ -148,7 +148,7 @@ final class CompanionScreen extends DsMenu {
 		info.setOrientation(LinearLayout.VERTICAL);
 		info.setPadding(dp(14), 0, 0, 0);
 		name = label(21, ds.T.text);
-		name.setTypeface(Typeface.DEFAULT_BOLD);
+		name.setTypeface(uiBold());
 		name.setShadowLayer(dp(3), 0, dp(1), Color.argb(200, 0, 0, 0));
 		details = label(13, ds.T.accent);
 		details.setPadding(0, dp(4), 0, dp(8));
@@ -195,7 +195,7 @@ final class CompanionScreen extends DsMenu {
 		cardsPanel = new LinearLayout(getContext());
 		cardsPanel.setOrientation(LinearLayout.VERTICAL);
 		cardsTitle = label(17, ds.T.highlight);
-		cardsTitle.setTypeface(Typeface.DEFAULT_BOLD);
+		cardsTitle.setTypeface(uiBold());
 		cardsTitle.setMaxLines(3);
 		cardsTitle.setEllipsize(TextUtils.TruncateAt.END);
 		cardsPanel.addView(cardsTitle, matchWrap(0));
@@ -215,7 +215,7 @@ final class CompanionScreen extends DsMenu {
 		choiceBody.setOrientation(LinearLayout.VERTICAL);
 		choiceBody.setGravity(Gravity.CENTER_VERTICAL);
 		choiceText = label(20, ds.T.text);
-		choiceText.setTypeface(Typeface.DEFAULT_BOLD);
+		choiceText.setTypeface(uiBold());
 		choiceText.setGravity(Gravity.CENTER);
 		choiceText.setLineSpacing(dp(2), 1f);
 		choiceBody.addView(choiceText, matchWrap(0));
@@ -243,7 +243,7 @@ final class CompanionScreen extends DsMenu {
 		home.setGravity(Gravity.CENTER_HORIZONTAL);
 		home.setPadding(0, dp(8), 0, dp(8));
 		final var title = label(30, ds.T.highlight);
-		title.setTypeface(Typeface.DEFAULT_BOLD);
+		title.setTypeface(uiBold());
 		title.setText("EDOPro DS");
 		title.setGravity(Gravity.CENTER);
 		title.setShadowLayer(dp(6), 0, 0, ds.T.glowA);
@@ -264,21 +264,21 @@ final class CompanionScreen extends DsMenu {
 		homeView.addView(home);
 		content.addView(homeView, new FrameLayout.LayoutParams(fill));
 
-		/* theme picker */
-		themesView = new ScrollView(getContext());
+		/* Settings: this screen's look (theme, buttons) first, then the game's own settings */
+		themesView = new ScrollView(getContext()); // kept for older references, never shown
 		themesList = new LinearLayout(getContext());
 		themesList.setOrientation(LinearLayout.VERTICAL);
-		themesView.addView(themesList);
-		content.addView(themesView, new FrameLayout.LayoutParams(fill));
-		buildThemes();
-
-		/* the game's settings (gear menu), grouped by its pages */
 		settingsView = new ScrollView(getContext());
+		final var settingsBody = new LinearLayout(getContext());
+		settingsBody.setOrientation(LinearLayout.VERTICAL);
+		settingsBody.addView(themesList);
 		settingsList = new LinearLayout(getContext());
 		settingsList.setOrientation(LinearLayout.VERTICAL);
 		settingsList.setPadding(dp(2), 0, dp(2), dp(12));
-		settingsView.addView(settingsList);
+		settingsBody.addView(settingsList, matchWrap(dp(10)));
+		settingsView.addView(settingsBody);
 		content.addView(settingsView, new FrameLayout.LayoutParams(fill));
+		buildThemes();
 
 		// tiny line saying what the game waits for: lets a photo of a stuck screen explain itself
 		debugLine = label(10, ds.T.subtle);
@@ -302,7 +302,7 @@ final class CompanionScreen extends DsMenu {
 		for (int i = 0; i < 3; i++) {
 			final int which = i;
 			final var t = label(14, ds.T.subtle);
-			t.setTypeface(Typeface.DEFAULT_BOLD);
+			t.setTypeface(uiBold());
 			t.setGravity(Gravity.CENTER);
 			t.setPadding(dp(8), dp(7), dp(8), dp(7));
 			t.setOnClickListener(v -> {
@@ -334,12 +334,12 @@ final class CompanionScreen extends DsMenu {
 	void buildOverlays(FrameLayout frame) {
 		final int pad = dp(10);
 		flashView = label(40, Color.WHITE);
-		flashView.setTypeface(Typeface.DEFAULT_BOLD);
+		flashView.setTypeface(uiBold());
 		flashView.setGravity(Gravity.CENTER);
 		flashView.setVisibility(View.GONE);
 		frame.addView(flashView, new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
 		toast = label(15, ds.T.onHighlight);
-		toast.setTypeface(Typeface.DEFAULT_BOLD);
+		toast.setTypeface(uiBold());
 		toast.setPadding(dp(14), dp(8), dp(14), dp(8));
 		final var tb = new GradientDrawable();
 		tb.setColor(ds.T.highlight);
@@ -364,7 +364,7 @@ final class CompanionScreen extends DsMenu {
 		textCol.setOrientation(LinearLayout.VERTICAL);
 		textCol.setPadding(dp(14), dp(4), dp(4), dp(4));
 		viewerName = label(22, ds.T.text);
-		viewerName.setTypeface(Typeface.DEFAULT_BOLD);
+		viewerName.setTypeface(uiBold());
 		textCol.addView(viewerName);
 		viewerDetails = label(14, ds.T.accent);
 		viewerDetails.setPadding(0, dp(4), 0, dp(10));
@@ -503,8 +503,8 @@ final class CompanionScreen extends DsMenu {
 
 	String[] tabNames() {
 		switch (ds.mode) {
-			case "deck": return new String[]{"Card", "Search", "Deck"};
-			case "menu": return new String[]{"Home", "Themes", "Settings"};
+			case "deck": return new String[]{"Main", "Search", "Deck"};
+			case "menu": return new String[]{"Home", "Settings", ""};
 			default: return new String[]{"Card", "Duel log", "Chat"};
 		}
 	}
@@ -521,7 +521,7 @@ final class CompanionScreen extends DsMenu {
 		final boolean deck = ds.mode.equals("deck"), menu = ds.mode.equals("menu");
 		final boolean showPicker = deck && pickerKind != 0;
 		final boolean showCard = !menu && ds.tab == 0 && !showPicker;
-		final boolean showSettings = menu && ds.tab == 2;
+		final boolean showSettings = menu && ds.tab == 1;
 		final boolean showLines = !deck && !menu && ds.tab != 0;
 		final boolean showGrid = deck && ds.tab != 0 && !showPicker;
 		// (the picker replaces whatever tab is showing)
@@ -532,7 +532,7 @@ final class CompanionScreen extends DsMenu {
 		list.setVisibility(showLines && !cards ? View.VISIBLE : View.GONE);
 		picker.setVisibility(showPicker && !cards ? View.VISIBLE : View.GONE);
 		homeView.setVisibility(menu && ds.tab == 0 && !cards ? View.VISIBLE : View.GONE);
-		themesView.setVisibility(menu && ds.tab == 1 && !cards ? View.VISIBLE : View.GONE);
+		themesView.setVisibility(View.GONE);
 		settingsView.setVisibility(showSettings && !cards ? View.VISIBLE : View.GONE);
 		if (showSettings && !ds.settingsRaw.equals(settingsBuilt))
 			buildSettings();
@@ -580,8 +580,11 @@ final class CompanionScreen extends DsMenu {
 					picker.setSelection(Math.max(0, i - 2));
 		}
 		final String[] names = tabNames();
+		if (ds.tab >= ds.tabCount())
+			ds.tab = 0;
 		for (int i = 0; i < 3; i++) {
 			final boolean on = i == ds.tab;
+			tabs[i].setVisibility(i < ds.tabCount() ? View.VISIBLE : View.GONE);
 			tabs[i].setText(names[i]);
 			tabs[i].setTextColor(on ? ds.T.btnText : ds.T.subtle);
 			if (on) {

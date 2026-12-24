@@ -76,7 +76,7 @@ abstract class DsDuel extends DsChoice {
 		final int current = on;
 		// as wide as its longest setting, so the button keeps one size as it cycles
 		final var paint = label(13, ds.T.text).getPaint();
-		paint.setTypeface(Typeface.DEFAULT_BOLD);
+		paint.setTypeface(uiBold());
 		float widest = paint.measureText("\u26D3 Chain: Norm");
 		for (Control c : options)
 			widest = Math.max(widest, paint.measureText("\u26D3 " + c.label));
@@ -102,7 +102,7 @@ abstract class DsDuel extends DsChoice {
 		for (Control c : options) {
 			final boolean on = c.has(F_PRESSED);
 			final var t = label(13, on ? ds.T.onHighlight : ds.T.text);
-			t.setTypeface(Typeface.DEFAULT_BOLD);
+			t.setTypeface(uiBold());
 			t.setText(c.label);
 			t.setPadding(dp(10), dp(6), dp(10), dp(6));
 			if (on) {
@@ -128,7 +128,7 @@ abstract class DsDuel extends DsChoice {
 		statusOpp = label(15, ds.T.text);
 		statusOpp.setGravity(Gravity.END);
 		statusTurn = label(12, ds.T.highlight);
-		statusTurn.setTypeface(Typeface.DEFAULT_BOLD);
+		statusTurn.setTypeface(uiBold());
 		statusTurn.setGravity(Gravity.CENTER);
 		statusTurn.setLetterSpacing(0.15f);
 		final var middle = new LinearLayout(getContext());
@@ -223,7 +223,7 @@ abstract class DsDuel extends DsChoice {
 			for (int i = 0; i < 2; i++) {
 				final boolean opp = i == 1;
 				final var t = label(13, pilesOpponent == opp ? ds.T.btnText : ds.T.subtle);
-				t.setTypeface(Typeface.DEFAULT_BOLD);
+				t.setTypeface(uiBold());
 				t.setText(opp ? "Opponent" : "You");
 				t.setGravity(Gravity.CENTER);
 				t.setPadding(dp(12), dp(5), dp(12), dp(5));
@@ -307,7 +307,7 @@ abstract class DsDuel extends DsChoice {
 			row.addView(g);
 		}
 		final var t = label(14, current ? ds.T.onHighlight : ds.T.btnText);
-		t.setTypeface(Typeface.DEFAULT_BOLD);
+		t.setTypeface(uiBold());
 		t.setText(c.label);
 		row.addView(t);
 		if (pressable && !current) {

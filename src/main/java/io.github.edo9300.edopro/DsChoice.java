@@ -232,7 +232,7 @@ abstract class DsChoice extends DsNav {
 			if (c.selected || numbered) {
 				// ordering: the card's number in gold; otherwise a tick
 				final var tick = label(numbered ? 16 : 14, ds.T.onHighlight);
-				tick.setTypeface(Typeface.DEFAULT_BOLD);
+				tick.setTypeface(uiBold());
 				tick.setText(numbered ? String.valueOf(c.order) : "\u2713");
 				tick.setGravity(Gravity.CENTER);
 				final var tb = new GradientDrawable();
@@ -322,7 +322,7 @@ abstract class DsChoice extends DsNav {
 	private View zoneCell(long selectable, long selected, int bit, String name) {
 		final boolean can = (selectable & (1L << bit)) != 0, on = (selected & (1L << bit)) != 0;
 		final var cell = label(13, on ? ds.T.onHighlight : can ? ds.T.btnText : ds.T.subtle);
-		cell.setTypeface(Typeface.DEFAULT_BOLD);
+		cell.setTypeface(uiBold());
 		cell.setGravity(Gravity.CENTER);
 		cell.setText(name);
 		final var bg = new GradientDrawable();
