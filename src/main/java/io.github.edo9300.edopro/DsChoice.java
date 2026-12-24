@@ -121,6 +121,8 @@ abstract class DsChoice extends DsNav {
 			keyB.append('|').append(c.label);
 		for (CardEntry c : ds.cardList)
 			keyB.append('|').append(c.code);
+		if (ds.sorting)
+			keyB.append("|sort");
 		if (ds.zones != null)
 			keyB.append("|Z").append(ds.zones[0]);
 		final String choiceKey = keyB.toString();
@@ -187,14 +189,19 @@ abstract class DsChoice extends DsNav {
 				Fx.shine(choiceText);
 			return;
 		}
-		int selected = 0;
-		for (CardEntry c : ds.cardList)
+		int selected = 0, ordered = 0;
+		for (CardEntry c : ds.cardList) {
 			if (c.selected)
 				selected++;
+			if (c.order > 0)
+				ordered++;
+		}
 		final boolean picking = ds.cardListKind.equals("select") || ds.cardListKind.equals("field");
 		String title = !ds.cardListTitle.trim().isEmpty() ? ds.cardListTitle.trim() : !question.isEmpty() ? question
 				: picking ? "Choose a card" : "Cards";
-		if (selected > 0)
+		if (ds.sorting)
+			title += "  \u2022  " + ordered + " of " + ds.cardList.size() + " ordered";
+		else if (selected > 0)
 			title += "  \u2022  " + selected + " selected";
 		cardsTitle.setText(title);
 		cardsTitle.setVisibility(View.VISIBLE);
@@ -210,7 +217,8 @@ abstract class DsChoice extends DsNav {
 			final var bg = new GradientDrawable();
 			bg.setCornerRadius(dp(2));
 			bg.setColor(c.code == 0 ? ds.T.btnBottom : Color.argb(80, 0, 0, 0));
-			bg.setStroke(dp(c.selected ? 3 : 1), c.selected ? ds.T.highlight : ds.T.border);
+			final boolean marked = c.selected || (ds.sorting && c.order > 0);
+			bg.setStroke(dp(marked ? 3 : 1), marked ? ds.T.highlight : ds.T.border);
 			frame.setBackground(bg);
 			frame.setPadding(dp(2), dp(2), dp(2), dp(2));
 			final var iv = new ImageView(getContext());
@@ -220,16 +228,22 @@ abstract class DsChoice extends DsNav {
 			if (b != null)
 				iv.setImageBitmap(b);
 			frame.addView(iv, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-			if (c.selected) {
-				final var tick = label(14, ds.T.onHighlight);
+			final boolean numbered = ds.sorting && c.order > 0;
+			if (c.selected || numbered) {
+				// ordering: the card's number in gold; otherwise a tick
+				final var tick = label(numbered ? 16 : 14, ds.T.onHighlight);
 				tick.setTypeface(Typeface.DEFAULT_BOLD);
-				tick.setText("\u2713");
+				tick.setText(numbered ? String.valueOf(c.order) : "\u2713");
 				tick.setGravity(Gravity.CENTER);
 				final var tb = new GradientDrawable();
 				tb.setShape(GradientDrawable.OVAL);
 				tb.setColor(ds.T.highlight);
+				tb.setStroke(dp(2), Color.argb(200, 0, 0, 0));
 				tick.setBackground(tb);
-				frame.addView(tick, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END));
+				final int size = dp(numbered ? 30 : 22);
+				frame.addView(tick, new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.END));
+				if (numbered && c.order == ordered)
+					Fx.pulse(tick); // the number just given pops
 			}
 			tile.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 			final var cap = label(11, ds.T.subtle);

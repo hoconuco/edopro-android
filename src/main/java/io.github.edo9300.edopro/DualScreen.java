@@ -184,6 +184,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 	static final class CardEntry {
 		int index, code, controller, location;
+		int order; // ordering cards: the number given so far (0 = not yet)
 		boolean selected;
 	}
 
@@ -221,6 +222,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	boolean controller = false;
 	String cardListKind = "", cardListTitle = "";
 	boolean fieldCancel = false;
+	boolean sorting = false; // the open card list asks to put cards in order
 	long[] zones = null; // {selectable, selected} bits while a zone is to be picked
 	String debugText = "";
 	final ArrayList<CardEntry> cardList = new ArrayList<>();
@@ -608,7 +610,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final var newResults = new ArrayList<Integer>();
 		int newResultCount = 0;
 		String listKind = "", listTitle = "";
-		boolean newFieldCancel = false;
+		boolean newFieldCancel = false, newSorting = false;
 		long[] newZones = null;
 		String newDebug = "";
 		DeckInfo newDeckInfo = null;
@@ -665,6 +667,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					case "zones":
 						newZones = new long[]{Long.parseLong(f[1]), f.length > 2 ? Long.parseLong(f[2]) : 0};
 						break;
+					case "sorting":
+						newSorting = true;
+						break;
 					case "fieldcancel":
 						newFieldCancel = true;
 						break;
@@ -679,6 +684,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 						c.selected = f[3].equals("1");
 						c.controller = Integer.parseInt(f[4]);
 						c.location = Integer.parseInt(f[5]);
+						c.order = f.length > 6 ? Integer.parseInt(f[6]) : 0;
 						newCards.add(c);
 						break;
 					}
@@ -737,7 +743,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final DeckInfo fDeck = newDeckInfo;
 		final CardState fCard = newCardState;
 		final String fListKind = listKind, fListTitle = listTitle;
-		final boolean fFieldCancel = newFieldCancel;
+		final boolean fFieldCancel = newFieldCancel, fSorting = newSorting;
 		final long[] fZones = newZones;
 		final String fDebug = newDebug;
 		final int fResultCount = newResultCount;
@@ -774,6 +780,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			resultCount = fResultCount;
 			cardListKind = fListKind;
 			fieldCancel = fFieldCancel;
+			sorting = fSorting;
 			zones = fZones;
 			debugText = fDebug;
 			cardListTitle = fListTitle;
