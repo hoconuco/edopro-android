@@ -646,11 +646,15 @@ final class CompanionScreen extends DsMenu {
 		bindDuel(duel, choosing, asking, phases, actions, asks, duelExtras);
 		bindDeck(deck || side, deckTools);
 		bindMenu(menu);
+		legendActions = !actions.isEmpty();
 		bindLegend();
 		bindTabs();
 	}
 
+	private boolean legendActions = false;
+
 	void bindLegend() {
+		final boolean cardActions = legendActions;
 		legend.removeAllViews();
 		if (!ds.controller)
 			return;
@@ -659,6 +663,12 @@ final class CompanionScreen extends DsMenu {
 			addLegend("A", "Press");
 			addLegend("X", "Hold");
 			addLegend("B", "Field");
+		} else if (choiceActive || cardActions) {
+			// a question or card actions are open: A confirms, B cancels
+			addLegend("A", "Confirm");
+			addLegend("B", "Cancel");
+			addLegend("\u271A", "Buttons");
+			addLegend("L2 R2", "Tabs");
 		} else {
 			addLegend("A", "Select");
 			addLegend("B", ds.mode.equals("deck") ? "Add/Remove" : "Back");

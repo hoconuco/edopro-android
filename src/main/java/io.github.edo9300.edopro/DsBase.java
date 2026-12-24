@@ -250,10 +250,11 @@ abstract class DsBase extends Presentation {
 		final boolean nin = ds.nintendoLayout();
 		// Nintendo: red A, yellow B, blue X, green Y. Xbox: green A, red B, blue X, yellow Y.
 		switch (which) {
-			case "A": color = nin ? Color.rgb(220, 38, 38) : Color.rgb(16, 124, 16); break;
-			case "B": color = nin ? Color.rgb(234, 179, 8) : Color.rgb(210, 36, 36); break;
-			case "X": color = nin ? Color.rgb(37, 99, 235) : Color.rgb(24, 98, 214); break;
-			case "Y": color = nin ? Color.rgb(22, 163, 74) : Color.rgb(230, 175, 0); break;
+			// Xbox: green A, red B, blue X, yellow Y (the controller\'s own letter colours)
+			case "A": color = nin ? Color.rgb(220, 38, 38) : Color.rgb(84, 184, 72); break;
+			case "B": color = nin ? Color.rgb(234, 179, 8) : Color.rgb(226, 64, 58); break;
+			case "X": color = nin ? Color.rgb(37, 99, 235) : Color.rgb(44, 123, 213); break;
+			case "Y": color = nin ? Color.rgb(22, 163, 74) : Color.rgb(242, 193, 31); break;
 			default: break;
 		}
 		bg.setColor(color);

@@ -359,15 +359,14 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}, "dual-screen-background").start();
 	}
 
-	/** Face buttons printed Nintendo style (A right, B bottom), like the Retroid/AYN handhelds. */
+	/** Face button scheme: Xbox (A bottom, B right) unless Nintendo was picked in the menu. */
 	boolean nintendoLayout() {
-		final String maker = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL).toLowerCase(Locale.ROOT);
-		final boolean guess = maker.contains("retroid") || maker.contains("moorechip") || maker.contains("ayn");
-		return prefs.getBoolean("nintendo_layout", guess);
+		// new key: earlier builds saved a guess for the Retroid; start everyone on Xbox
+		return prefs.getBoolean("button_scheme_nintendo", false);
 	}
 
 	void setNintendoLayout(boolean nintendo) {
-		prefs.edit().putBoolean("nintendo_layout", nintendo).apply();
+		prefs.edit().putBoolean("button_scheme_nintendo", nintendo).apply();
 		try {
 			EpNativeActivity.dualScreenSetNintendoLayout(nintendo);
 		} catch (UnsatisfiedLinkError ignored) {
