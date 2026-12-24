@@ -161,6 +161,7 @@ abstract class DsDuel extends DsChoice {
 			statusSelf.setText(lpLine(ds.nameSelf.isEmpty() ? "You" : ds.nameSelf, ds.lpSelf, ds.T.lpSelf, false));
 			statusOpp.setText(lpLine(ds.nameOpp.isEmpty() ? "Opponent" : ds.nameOpp, ds.lpOpp, ds.T.lpOpp, true));
 			statusTurn.setText(ds.turn > 0 ? "TURN " + ds.turn : "DUEL");
+			markTurn();
 			phaseRow.removeAllViews();
 			for (Control c : phases)
 				phaseRow.addView(phasePill(c));
@@ -313,5 +314,42 @@ abstract class DsDuel extends DsChoice {
 		lp.leftMargin = lp.rightMargin = dp(3);
 		row.setLayoutParams(lp);
 		return row;
+	}
+
+	private int shownTurnKey = -1;
+
+	/** Whose turn it is: that side's life points sit in a lit frame, the turn label says it. */
+	void markTurn() {
+		final boolean mine = ds.turnPlayer == 0;
+		final boolean live = ds.turn > 0;
+		for (int side = 0; side < 2; side++) {
+			final TextView v = side == 0 ? statusSelf : statusOpp;
+			final boolean active = live && (side == 0) == mine;
+			if (active) {
+				final int c = side == 0 ? ds.T.lpSelf : ds.T.lpOpp;
+				final var bg = new GradientDrawable();
+				bg.setCornerRadius(dp(5));
+				bg.setColor(Color.argb(56, Color.red(c), Color.green(c), Color.blue(c)));
+				bg.setStroke(dp(2), c);
+				v.setBackground(bg);
+			} else {
+				v.setBackground(null);
+			}
+			v.setPadding(dp(8), dp(3), dp(8), dp(3));
+			v.setAlpha(!live || active ? 1f : 0.6f);
+		}
+		if (live) {
+			statusTurn.setText((mine ? "\u25C0 YOUR TURN" : "OPPONENT'S TURN \u25B6") + "  \u2022  " + ds.turn);
+			statusTurn.setTextColor(mine ? ds.T.lpSelf : ds.T.lpOpp);
+		} else {
+			statusTurn.setTextColor(ds.T.highlight);
+		}
+		// a new turn: the lit side pops once
+		final int key = ds.turn * 2 + ds.turnPlayer;
+		if (live && key != shownTurnKey) {
+			shownTurnKey = key;
+			Fx.pulse(mine ? statusSelf : statusOpp);
+			Fx.pulse(statusTurn);
+		}
 	}
 }

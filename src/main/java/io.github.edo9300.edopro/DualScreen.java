@@ -206,7 +206,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	final ArrayList<String> chat = new ArrayList<>();
 	int tab = 0;
 	String mode = "menu";
-	int lpSelf = 0, lpOpp = 0, turn = 0;
+	int lpSelf = 0, lpOpp = 0, turn = 0, turnPlayer = 0;
 	String nameSelf = "", nameOpp = "";
 	boolean panelShown = false;
 	final ArrayList<String> prompts = new ArrayList<>();
@@ -616,7 +616,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		CardState newCardState = null;
 		String newMode = "menu";
 		boolean newPanel = false;
-		int lp0 = 0, lp1 = 0, t = 0;
+		int lp0 = 0, lp1 = 0, t = 0, tp = 0;
 		String n0 = "", n1 = "";
 		for (String line : nz(snapshot).split("\n")) {
 			final String[] f = line.split("\t", -1);
@@ -634,6 +634,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 						t = Integer.parseInt(f[3]);
 						n0 = f[4];
 						n1 = f[5];
+						tp = f.length > 6 ? Integer.parseInt(f[6]) : 0;
 						break;
 					case "prompt":
 						if (!f[1].isEmpty())
@@ -733,7 +734,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		}
 		final String fMode = newMode, fn0 = n0, fn1 = n1;
 		final boolean fPanel = newPanel;
-		final int flp0 = lp0, flp1 = lp1, ft = t;
+		final int flp0 = lp0, flp1 = lp1, ft = t, ftp = tp;
 		final DeckInfo fDeck = newDeckInfo;
 		final CardState fCard = newCardState;
 		final String fListKind = listKind, fListTitle = listTitle;
@@ -751,6 +752,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			lpSelf = flp0;
 			lpOpp = flp1;
 			turn = ft;
+			turnPlayer = ftp;
 			nameSelf = fn0;
 			nameOpp = fn1;
 			prompts.clear();

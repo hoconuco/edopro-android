@@ -605,7 +605,7 @@ final class CompanionScreen extends DsMenu {
 			key.append(',').append(dc[0]).append(':').append(dc[1]);
 		for (Integer r : ds.results)
 			key.append(';').append(r);
-		key.append("|L").append(ds.cardListKind).append(ds.cardListTitle).append(ds.fieldCancel).append(ds.settingsRaw.hashCode());
+		key.append("|L").append(ds.cardListKind).append(ds.cardListTitle).append(ds.fieldCancel).append(ds.settingsRaw.hashCode()).append("|P").append(ds.turnPlayer);
 		for (CardEntry c : ds.cardList)
 			key.append('|').append(c.code).append(c.selected ? '*' : ' ');
 		if (ds.deckInfo != null)
