@@ -550,6 +550,28 @@ final class CompanionScreen extends DsMenu {
 					if (it.index > 0)
 						types.add(it);
 				itemAdapter.setItems(types);
+			} else if (pickerKind >= 4 && pickerKind <= 6) {
+				// the game's list as is; its first entry ("All") clears the filter
+				final List<Item> src = pickerKind == 4 ? ds.subTypes : pickerKind == 5 ? ds.races : ds.attributes;
+				final var items = new ArrayList<Item>();
+				for (Item it : src) {
+					final var copy = new Item();
+					copy.index = it.index;
+					copy.selected = it.selected;
+					copy.name = it.index == 0 ? "Any" : it.name;
+					items.add(copy);
+				}
+				itemAdapter.setItems(items);
+			} else if (pickerKind == 7) {
+				final var levels = new ArrayList<Item>();
+				for (int lv = 0; lv <= 13; lv++) {
+					final var it = new Item();
+					it.index = lv;
+					it.name = lv == 0 ? "Any level / rank" : "\u2605 " + lv;
+					it.selected = String.valueOf(lv).equals(ds.starValue) || (lv == 0 && (ds.starValue == null || ds.starValue.isEmpty()));
+					levels.add(it);
+				}
+				itemAdapter.setItems(levels);
 			} else {
 				itemAdapter.setItems(pickerKind == 1 ? ds.decks : ds.banlists);
 			}
@@ -601,6 +623,11 @@ final class CompanionScreen extends DsMenu {
 			for (Item it : l)
 				key.append('|').append(it.selected ? '*' : ' ').append(it.name);
 		key.append("|T").append(ds.tab).append(pickerKind).append(deckMoreOpen).append(ds.resultCount);
+		for (List<Item> l : List.of(ds.cardTypes, ds.subTypes, ds.races, ds.attributes))
+			for (Item it : l)
+				if (it.selected)
+					key.append('|').append(it.index).append(it.name);
+		key.append("|S").append(ds.starValue).append(ds.subTypes.size()).append(ds.races.size());
 		for (int[] dc : ds.deckCards)
 			key.append(',').append(dc[0]).append(':').append(dc[1]);
 		for (Integer r : ds.results)

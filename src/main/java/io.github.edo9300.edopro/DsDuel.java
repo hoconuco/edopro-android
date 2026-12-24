@@ -72,14 +72,22 @@ abstract class DsDuel extends DsChoice {
 		for (int i = 0; i < options.size(); i++)
 			if (options.get(i).has(F_PRESSED))
 				on = i;
-		final String label = on < 0 ? "\u26D3 Chain: Normal" : "\u26D3 " + options.get(on).label;
+		final String label = on < 0 ? "\u26D3 Chain: Norm" : "\u26D3 " + options.get(on).label;
 		final int current = on;
-		return button(label, 13, true, on >= 0, true, null, () -> {
+		// as wide as its longest setting, so the button keeps one size as it cycles
+		final var paint = label(13, ds.T.text).getPaint();
+		paint.setTypeface(Typeface.DEFAULT_BOLD);
+		float widest = paint.measureText("\u26D3 Chain: Norm");
+		for (Control c : options)
+			widest = Math.max(widest, paint.measureText("\u26D3 " + c.label));
+		final View b = button(label, 13, true, on >= 0, true, null, () -> {
 			// pressing the active one releases it; the game keeps them exclusive
 			final Control next = current < 0 ? options.get(0)
 					: current < options.size() - 1 ? options.get(current + 1) : options.get(current);
 			click(next.index);
 		});
+		b.setMinimumWidth(Math.round(widest) + dp(28));
+		return b;
 	}
 
 	/** Mutually exclusive game toggles (chain options) drawn as one pill switch. */

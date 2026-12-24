@@ -214,6 +214,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	final ArrayList<Control> controls = new ArrayList<>();
 	String settingsRaw = "";
 	final ArrayList<Item> decks = new ArrayList<>(), banlists = new ArrayList<>(), cardTypes = new ArrayList<>();
+	// finer search filters for the chosen category (kind, monster type, attribute) and the level/rank
+	final ArrayList<Item> subTypes = new ArrayList<>(), races = new ArrayList<>(), attributes = new ArrayList<>();
+	String starValue = null; // null: no level filter for this category
 	DeckInfo deckInfo = null;
 	final ArrayList<int[]> deckCards = new ArrayList<>(); // {section, code}
 	final ArrayList<Integer> results = new ArrayList<>();
@@ -604,6 +607,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final var newDecks = new ArrayList<Item>();
 		final var newBanlists = new ArrayList<Item>();
 		final var newTypes = new ArrayList<Item>();
+		final var newSub = new ArrayList<Item>();
+		final var newRace = new ArrayList<Item>();
+		final var newAttr = new ArrayList<Item>();
+		String newStar = null;
 		final var newSettings = new StringBuilder();
 		final var newCards = new ArrayList<CardEntry>();
 		final var newDeckCards = new ArrayList<int[]>();
@@ -709,6 +716,18 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					case "typeitem":
 						newTypes.add(item(f));
 						break;
+					case "subitem":
+						newSub.add(item(f));
+						break;
+					case "raceitem":
+						newRace.add(item(f));
+						break;
+					case "attritem":
+						newAttr.add(item(f));
+						break;
+					case "starval":
+						newStar = f.length > 1 ? f[1] : "";
+						break;
 					case "cardstate": {
 						final var c = new CardState();
 						c.code = Integer.parseInt(f[1]);
@@ -744,6 +763,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final CardState fCard = newCardState;
 		final String fListKind = listKind, fListTitle = listTitle;
 		final boolean fFieldCancel = newFieldCancel, fSorting = newSorting;
+		final String fStar = newStar;
 		final long[] fZones = newZones;
 		final String fDebug = newDebug;
 		final int fResultCount = newResultCount;
@@ -770,6 +790,13 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			banlists.addAll(newBanlists);
 			cardTypes.clear();
 			cardTypes.addAll(newTypes);
+			subTypes.clear();
+			subTypes.addAll(newSub);
+			races.clear();
+			races.addAll(newRace);
+			attributes.clear();
+			attributes.addAll(newAttr);
+			starValue = fStar;
 			settingsRaw = newSettings.toString();
 			deckInfo = fDeck;
 			cardState = fCard;

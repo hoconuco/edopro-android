@@ -272,6 +272,18 @@ abstract class DsDeck extends DsDuel {
 				lastKey = null;
 				bindControls();
 			}));
+			// finer filters for that category, each one a list to pick from
+			addFilterChip("Kind", ds.subTypes, 4);
+			addFilterChip("Attribute", ds.attributes, 6);
+			addFilterChip("Type", ds.races, 5);
+			if (ds.starValue != null && !ds.races.isEmpty()) {
+				final boolean set = !ds.starValue.isEmpty();
+				filterFlow.addView(button("\u2605 " + (set ? ds.starValue : "Level") + " \u25BE", 15, true, set, true, null, () -> {
+					pickerKind = pickerKind == 7 ? 0 : 7;
+					lastKey = null;
+					bindControls();
+				}));
+			}
 			filterFlow.addView(button("\uD83D\uDD0D Search", 15, true, false, true, null,
 					() -> callNative(EpNativeActivity::dualScreenSearch)));
 			for (Control c : tools)
@@ -552,9 +564,28 @@ abstract class DsDeck extends DsDuel {
 			callNative(() -> EpNativeActivity.dualScreenCombo(0, it.index));
 		} else if (kind == 3) {
 			callNative(() -> EpNativeActivity.dualScreenCombo(2, it.index));
+		} else if (kind >= 4 && kind <= 7) {
+			// 4 kind, 5 monster type, 6 attribute -> the game's lists; 7 level/rank number
+			final int which = kind == 4 ? 3 : kind == 5 ? 4 : kind == 6 ? 5 : 6;
+			callNative(() -> EpNativeActivity.dualScreenCombo(which, it.index));
 		} else {
 			callNative(() -> EpNativeActivity.dualScreenCombo(1, it.index));
 		}
 		bindControls();
+	}
+
+	/** One filter button: shows the chosen value, opens its list. Hidden if the category has none. */
+	void addFilterChip(String name, List<Item> items, int kind) {
+		if (items.size() < 2)
+			return;
+		String chosen = null;
+		for (Item it : items)
+			if (it.selected && it.index > 0)
+				chosen = it.name;
+		filterFlow.addView(button((chosen == null ? name : chosen) + " \u25BE", 15, true, chosen != null, true, null, () -> {
+			pickerKind = pickerKind == kind ? 0 : kind;
+			lastKey = null;
+			bindControls();
+		}));
 	}
 }
