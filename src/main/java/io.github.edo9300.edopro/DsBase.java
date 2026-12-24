@@ -247,6 +247,7 @@ abstract class DsBase extends Presentation {
 		final var g = label(12, Color.WHITE);
 		g.setTypeface(uiBold());
 		g.setGravity(Gravity.CENTER);
+		which = ds.boundName(which); // the button the player put this on
 		g.setText(which);
 		final var bg = new HudDrawable();
 		int color = Color.rgb(90, 90, 110);

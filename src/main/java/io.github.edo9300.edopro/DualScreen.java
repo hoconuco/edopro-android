@@ -209,6 +209,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	final Activity activity;
 	final DisplayManager displayManager;
 	final SharedPreferences prefs;
+	PadBindings bindings; // Settings > Controls
 	final Handler ui = new Handler(Looper.getMainLooper());
 
 	// Mirrored state (UI thread only)
@@ -278,6 +279,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		loadFonts(activity.getAssets());
 		this.displayManager = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
 		this.prefs = activity.getSharedPreferences("dual_screen", Context.MODE_PRIVATE);
+		this.bindings = new PadBindings(prefs);
 		// new key: everyone starts on Abyss Blue once; a theme picked afterwards is kept
 		final String themeId = prefs.getString("theme_v2", "abyss");
 		for (Theme t : THEMES)
@@ -412,6 +414,75 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			EpNativeActivity.dualScreenSetNintendoLayout(nintendo);
 		} catch (UnsatisfiedLinkError ignored) {
 		}
+		sendControls();
+	}
+
+	/* ---- Settings > Controls ---- */
+	int capturing = -1; // action waiting for "press a button", or -1
+
+	/** Hands the button table and the cursor options to the game. */
+	void sendControls() {
+		try {
+			EpNativeActivity.dualScreenSetBindings(bindings.codes(nintendoLayout()));
+			EpNativeActivity.dualScreenSetPadOptions(bindings.speed(), bindings.snap(), bindings.hideSeconds() * 1000,
+					bindings.deadzone(), bindings.invertScroll());
+		} catch (UnsatisfiedLinkError ignored) {
+		}
+	}
+
+	void startCapture(int action) {
+		capturing = action;
+		try {
+			EpNativeActivity.dualScreenCaptureButton(true);
+		} catch (UnsatisfiedLinkError ignored) {
+		}
+		final int which = action;
+		ui.postDelayed(() -> { // nobody pressed anything: give up quietly
+			if (capturing == which)
+				stopCapture();
+		}, 6000);
+	}
+
+	void stopCapture() {
+		capturing = -1;
+		try {
+			EpNativeActivity.dualScreenCaptureButton(false);
+		} catch (UnsatisfiedLinkError ignored) {
+		}
+		if (presentation != null)
+			presentation.buildThemes();
+	}
+
+	/** The game reports the button pressed while waiting (game thread). */
+	void onCaptured(String code) {
+		ui.post(() -> {
+			if (capturing < 0)
+				return;
+			try {
+				bindings.assign(capturing, Integer.parseInt(code.trim()), nintendoLayout());
+			} catch (NumberFormatException ignored) {
+			}
+			capturing = -1;
+			sendControls();
+			if (presentation != null)
+				presentation.buildThemes();
+		});
+	}
+
+	/** The name of the button that does what a hint letter stands for (A, B, X, Y, L, R). */
+	String boundName(String logical) {
+		final int[] codes = bindings.codes(nintendoLayout());
+		final boolean nin = nintendoLayout();
+		switch (logical) {
+			case "A": return PadBindings.name(codes[0], nin);
+			case "B": return PadBindings.name(codes[1], nin);
+			case "Y": return PadBindings.name(codes[2], nin);
+			case "X": return PadBindings.name(codes[3], nin);
+			case "L": return PadBindings.name(codes[6], nin);
+			case "R": return PadBindings.name(codes[7], nin);
+			case "L2 R2": return PadBindings.name(codes[8], nin) + " " + PadBindings.name(codes[9], nin);
+			default: return logical;
+		}
 	}
 
 	/* ---------------- lifecycle (UI thread) ---------------- */
@@ -498,6 +569,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			presentation.show();
 			setNativeActive(true);
 			setNintendoLayout(nintendoLayout());
+			sendControls();
 			sendAccent();
 			Log.i(TAG, "Showing companion screen on display " + target.getDisplayId() + " (" + target.getName() + ")");
 		} catch (RuntimeException e) {

@@ -61,6 +61,12 @@ public class EpNativeActivity extends NativeActivity {
 
 	public static native void dualScreenSetAccent(int argb);
 
+	public static native void dualScreenSetBindings(int[] codes);
+
+	public static native void dualScreenCaptureButton(boolean on);
+
+	public static native void dualScreenSetPadOptions(int speedPct, int snap, int hideMs, int deadzonePct, boolean invertScroll);
+
 	public static native void dualScreenDeckCard(int op, int code);
 
 	public static native void dualScreenEditDeckName();
@@ -546,6 +552,12 @@ public class EpNativeActivity extends NativeActivity {
 	}
 
 	@SuppressWarnings("unused")
+	/** Settings > Controls: the button pressed while it was waiting for one. */
+	public void dualScreenCaptured(String code) {
+		if (dualScreen != null)
+			dualScreen.onCaptured(code);
+	}
+
 	public void dualScreenNav(String cmd) {
 		if (dualScreen != null)
 			dualScreen.nav(cmd);

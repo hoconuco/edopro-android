@@ -65,7 +65,7 @@ abstract class DsMenu extends DsDeck {
 
 	void buildThemes() {
 		themesList.removeAllViews();
-		themesList.addView(heading("Theme"));
+		themesList.addView(heading("Look"));
 		final boolean match = ds.matchGameBackground();
 		final var matchRow = new LinearLayout(getContext());
 		matchRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -126,6 +126,8 @@ abstract class DsMenu extends DsDeck {
 			buildThemes();
 		}));
 		themesList.addView(layoutRow, matchWrap(dp(8)));
+		buildControls();
+		themesList.addView(heading("Theme"), matchWrap(dp(14)));
 		for (Theme theme : THEMES) {
 			final var row = new LinearLayout(getContext());
 			row.setOrientation(LinearLayout.HORIZONTAL);
@@ -325,5 +327,195 @@ abstract class DsMenu extends DsDeck {
 			b.setMinimumWidth(dp(200));
 			homeFlow.addView(b);
 		}
+	}
+
+	/* ---------------- Settings > Controls ---------------- */
+
+	interface IntPick {
+		void pick(int value);
+	}
+
+	interface IntText {
+		String text(int value);
+	}
+
+	private LinearLayout settingCard() {
+		final var row = new LinearLayout(getContext());
+		row.setOrientation(LinearLayout.VERTICAL);
+		final var bg = new HudDrawable();
+		bg.setColor(ds.T.btnBottom);
+		bg.setCornerRadius(dp(4));
+		bg.setStroke(dp(1), ds.T.border);
+		row.setBackground(bg);
+		row.setPadding(dp(12), dp(8), dp(12), dp(8));
+		row.setMinimumHeight(dp(50));
+		return row;
+	}
+
+	private LinearLayout titled(LinearLayout card, String title, String help) {
+		final var top = new LinearLayout(getContext());
+		top.setOrientation(LinearLayout.HORIZONTAL);
+		top.setGravity(Gravity.CENTER_VERTICAL);
+		final var col = new LinearLayout(getContext());
+		col.setOrientation(LinearLayout.VERTICAL);
+		final var t = label(15, ds.T.text);
+		t.setTypeface(uiBold());
+		t.setText(title);
+		col.addView(t);
+		if (help != null) {
+			final var h = label(12, ds.T.subtle);
+			h.setText(help);
+			col.addView(h);
+		}
+		top.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+		card.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+		return top;
+	}
+
+	/** A row of choices where one is lit (segmented control). */
+	private View segments(String[] names, int current, IntPick pick) {
+		final var row = new LinearLayout(getContext());
+		row.setOrientation(LinearLayout.HORIZONTAL);
+		for (int i = 0; i < names.length; i++) {
+			final int which = i;
+			final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+			if (i > 0)
+				lp.leftMargin = dp(6);
+			row.addView(button(names[i], 13, true, i == current, true, null, () -> pick.pick(which)), lp);
+		}
+		return row;
+	}
+
+	private View slider(int min, int max, int value, String unit, IntPick done, TextView shown,
+						IntText text) {
+		final var bar = new android.widget.SeekBar(getContext());
+		bar.setMax(max - min);
+		bar.setProgress(value - min);
+		shown.setText(text.text(value));
+		bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+			@Override
+			public void onProgressChanged(android.widget.SeekBar s, int p, boolean user) {
+				shown.setText(text.text(p + min));
+			}
+
+			@Override
+			public void onStartTrackingTouch(android.widget.SeekBar s) {
+			}
+
+			@Override
+			public void onStopTrackingTouch(android.widget.SeekBar s) {
+				done.pick(s.getProgress() + min);
+			}
+		});
+		return bar;
+	}
+
+	void buildControls() {
+		final boolean nin = ds.nintendoLayout();
+		final int[] codes = ds.bindings.codes(nin);
+		themesList.addView(heading("Controls"), matchWrap(dp(14)));
+		final var note = label(12, ds.T.subtle);
+		note.setText("Tap an action, then press the button you want for it. A button already in use swaps places. Hold an extra action to clear it.");
+		themesList.addView(note, matchWrap(dp(2)));
+		for (int i = 0; i < PadBindings.ACTIONS.length; i++) {
+			final int action = i;
+			final var a = PadBindings.ACTIONS[i];
+			if (a.extra && i > 0 && !PadBindings.ACTIONS[i - 1].extra)
+				themesList.addView(heading("Extra actions"), matchWrap(dp(12)));
+			final var card = settingCard();
+			final var top = titled(card, a.title, a.help);
+			final boolean waiting = ds.capturing == action;
+			final var key = label(waiting ? 13 : 15, waiting ? ds.T.onHighlight : ds.T.btnText);
+			key.setTypeface(uiBold());
+			key.setGravity(Gravity.CENTER);
+			key.setText(waiting ? "Press a button\u2026" : PadBindings.name(codes[i], nin));
+			key.setMinWidth(dp(72));
+			key.setPadding(dp(10), dp(6), dp(10), dp(6));
+			final var kb = new HudDrawable();
+			kb.setCornerRadius(dp(4));
+			kb.setColor(waiting ? ds.T.highlight : ds.T.panel);
+			kb.setStroke(dp(waiting ? 2 : 1), waiting ? ds.T.highlight : ds.T.btnEdge);
+			key.setBackground(kb);
+			if (waiting)
+				Fx.pulse(key);
+			top.addView(key);
+			card.setOnClickListener(v -> {
+				if (ds.capturing == action)
+					ds.stopCapture();
+				else {
+					ds.startCapture(action);
+					buildThemes();
+				}
+			});
+			if (a.extra)
+				card.setOnLongClickListener(v -> {
+					ds.bindings.unbind(action);
+					ds.sendControls();
+					buildThemes();
+					return true;
+				});
+			Fx.pressable(card);
+			themesList.addView(card, matchWrap(dp(6)));
+		}
+
+		themesList.addView(heading("Cursor and sticks"), matchWrap(dp(14)));
+		// speed
+		var card = settingCard();
+		var top = titled(card, "Cursor speed", "How fast the left stick moves the top-screen cursor");
+		final var speedShown = label(14, ds.T.highlight);
+		speedShown.setTypeface(uiBold());
+		top.addView(speedShown);
+		card.addView(slider(25, 300, ds.bindings.speed(), "%", v -> {
+			ds.bindings.set("pad_speed", v);
+			ds.sendControls();
+		}, speedShown, v -> v + "%"), matchWrap(dp(6)));
+		themesList.addView(card, matchWrap(dp(6)));
+		// snap
+		card = settingCard();
+		titled(card, "Card snap", "How strongly the cursor grabs onto cards");
+		card.addView(segments(new String[]{"Off", "Light", "Normal", "Strong"}, ds.bindings.snap(), v -> {
+			ds.bindings.set("pad_snap", v);
+			ds.sendControls();
+			buildThemes();
+		}), matchWrap(dp(8)));
+		themesList.addView(card, matchWrap(dp(6)));
+		// auto-hide
+		card = settingCard();
+		top = titled(card, "Hide the cursor after", "Seconds without moving; 0 keeps it on screen");
+		final var hideShown = label(14, ds.T.highlight);
+		hideShown.setTypeface(uiBold());
+		top.addView(hideShown);
+		card.addView(slider(0, 15, ds.bindings.hideSeconds(), "s", v -> {
+			ds.bindings.set("pad_hide", v);
+			ds.sendControls();
+		}, hideShown, v -> v == 0 ? "Never" : v + " s"), matchWrap(dp(6)));
+		themesList.addView(card, matchWrap(dp(6)));
+		// dead zone
+		card = settingCard();
+		top = titled(card, "Stick dead zone", "Raise it if the cursor drifts on its own");
+		final var dzShown = label(14, ds.T.highlight);
+		dzShown.setTypeface(uiBold());
+		top.addView(dzShown);
+		card.addView(slider(2, 40, ds.bindings.deadzone(), "%", v -> {
+			ds.bindings.set("pad_deadzone", v);
+			ds.sendControls();
+		}, dzShown, v -> v + "%"), matchWrap(dp(6)));
+		themesList.addView(card, matchWrap(dp(6)));
+		// scroll direction
+		card = settingCard();
+		top = titled(card, "Right stick scrolling", ds.bindings.invertScroll() ? "Inverted: push up to scroll down" : "Normal: push up to scroll up");
+		final boolean inv = ds.bindings.invertScroll();
+		top.addView(button(inv ? "Inverted" : "Normal", 13, true, inv, true, null, () -> {
+			ds.bindings.setInvert(!inv);
+			ds.sendControls();
+			buildThemes();
+		}));
+		themesList.addView(card, matchWrap(dp(6)));
+		// reset
+		themesList.addView(button("\u21BA Reset controls to defaults", 14, false, false, true, null, () -> {
+			ds.bindings.reset();
+			ds.sendControls();
+			buildThemes();
+		}), matchWrap(dp(10)));
 	}
 }
