@@ -76,6 +76,7 @@ Flags: 1 enabled, 2 pressed, 4 current, 8 inert, 16 toggle.
 | `DsBase.java` | All view fields and the small factories: `label`, `button`, `panel`, `glyph`, `show`. |
 | `DsKeyboard.java` | On-screen keyboard. |
 | `DsNav.java` | Controller navigation (focus ring, D-pad, A/X presses, scrolling). |
+| `KeyGeometry.java`, `KeyDrawable.java`, `KeyHive.java` | The honeycomb keyboard: key places, look and light, touch and D-pad (`DsKeyboard.java` holds the text). |
 | `CursorDrawable.java` | The selection frame of the bottom screen. |
 | `DsChoice.java` | The question screen (card picks, yes/no, options). |
 | `DsDuel.java` | Duel header (LP, phases, tools), card actions, pile row. |

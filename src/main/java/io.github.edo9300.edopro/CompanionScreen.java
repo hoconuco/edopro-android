@@ -144,7 +144,7 @@ final class CompanionScreen extends DsMenu {
 		placeholder = label(16, ds.T.text);
 		placeholder.setTypeface(uiBold());
 		placeholder.setGravity(Gravity.CENTER);
-		placeholder.setText("Tap or hover a card");
+		placeholder.setText("Select a card to see its details");
 		imageFrame.addView(placeholder, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 		card.addView(imageFrame, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.42f));
 		final var info = new LinearLayout(getContext());
@@ -190,7 +190,7 @@ final class CompanionScreen extends DsMenu {
 		lineAdapter = new LineAdapter();
 		list.setAdapter(lineAdapter);
 		content.addView(list, new FrameLayout.LayoutParams(fill));
-		chatBar = button("\u270E  Type a message", 15, false, false, true, null,
+		chatBar = button("\u270E  Write a message", 15, false, false, true, null,
 				() -> callNative(EpNativeActivity::dualScreenChat));
 		content.addView(chatBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
 				ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
@@ -274,7 +274,7 @@ final class CompanionScreen extends DsMenu {
 		title.setShadowLayer(dp(6), 0, 0, ds.T.glowA);
 		home.addView(title);
 		final var subtitle = label(13, ds.T.subtle);
-		subtitle.setText("Pick where to go");
+		subtitle.setText("Choose a mode to begin");
 		subtitle.setGravity(Gravity.CENTER);
 		home.addView(subtitle, matchWrap(dp(2)));
 		homeFlow = new FlowLayout(getContext(), dp(10));
@@ -282,9 +282,9 @@ final class CompanionScreen extends DsMenu {
 		final var tips = label(13, ds.T.subtle);
 		tips.setGravity(Gravity.CENTER);
 		tips.setLineSpacing(dp(3), 1f);
-		tips.setText("Long-press card art on this screen to see it full size.\n"
-				+ "Older decks vs. the AI: set the banlist to N/A so card pools match.\n"
-				+ "The deck editor has no undo for unsaved edits \u2014 watch for the UNSAVED badge.");
+		tips.setText("Press and hold a card's artwork to view it full size.\n"
+				+ "When playing older decks against the AI, set the banlist to N/A.\n"
+				+ "Deck edits can't be undone. Save often; unsaved decks are marked UNSAVED.");
 		home.addView(tips, matchWrap(dp(18)));
 		homeView.addView(home);
 		content.addView(homeView, new FrameLayout.LayoutParams(fill));
@@ -400,7 +400,7 @@ final class CompanionScreen extends DsMenu {
 		viewerScroll.addView(viewerText);
 		textCol.addView(viewerScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 		final var hint = label(12, ds.T.subtle);
-		hint.setText("Tap the picture to close");
+		hint.setText("Tap the card to close");
 		textCol.addView(hint, matchWrap(dp(6)));
 		viewerRow.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.53f));
 		viewer.addView(viewerRow, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -757,8 +757,8 @@ final class CompanionScreen extends DsMenu {
 			return;
 		if (navOn) {
 			addLegend("\u271A", "Move");
-			addLegend("A", "Press");
-			addLegend("X", "Hold");
+			addLegend("A", "Select");
+			addLegend("X", "Details");
 			addLegend("B", ds.backLabel.isEmpty() ? "Field" : ds.backLabel);
 		} else if (choiceActive || cardActions) {
 			// a question or card actions are open: A confirms, B cancels

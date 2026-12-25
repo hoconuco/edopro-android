@@ -169,8 +169,8 @@ final class CrashReport {
 	private static void show(Activity activity, String report, Runnable continueLaunch) {
 		final var preview = report.length() > 3000 ? "…" + report.substring(report.length() - 3000) : report;
 		new AlertDialog.Builder(activity)
-				.setTitle("EDOPro DS closed unexpectedly last time")
-				.setMessage("A copy was also saved in your Download folder. Copy this report and paste it to whoever is helping you.\n\n" + preview)
+				.setTitle("EDOPro DS closed unexpectedly")
+				.setMessage("A crash report was saved to your Downloads folder. You can also copy or share it to get help.\n\n" + preview)
 				.setCancelable(false)
 				.setPositiveButton("Copy report", (d, w) -> {
 					final var cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);

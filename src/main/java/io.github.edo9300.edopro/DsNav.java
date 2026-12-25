@@ -216,6 +216,10 @@ abstract class DsNav extends DsKeyboard {
 			navFocus = nearest(navLast.isEmpty() ? null : navLast);
 			return;
 		}
+		if (navFocus instanceof KeyHive.Key) {
+			navFocus = kbKeys.next((KeyHive.Key) navFocus, dir);
+			return;
+		}
 		final Rect cur = rectOf(navFocus);
 		View best = null;
 		long bestScore = Long.MAX_VALUE;
@@ -240,8 +244,6 @@ abstract class DsNav extends DsKeyboard {
 				best = v;
 			}
 		}
-		if (best == null && kb != null && kb.getVisibility() == View.VISIBLE)
-			best = wrapAround(dir, cur);
 		if (best == null) {
 			// at the edge of a scrolled list: scroll it, the next press continues inside
 			scrollContent(dir.equals("up") ? -dp(160) : dir.equals("down") ? dp(160) : 0);
@@ -249,35 +251,6 @@ abstract class DsNav extends DsKeyboard {
 		}
 		navFocus = best;
 		best.requestRectangleOnScreen(new Rect(0, 0, best.getWidth(), best.getHeight()), false);
-	}
-
-	/** Keyboard: past the last key of a row continue from the other end (q <- p, top <-> bottom). */
-	View wrapAround(String dir, Rect cur) {
-		View best = null;
-		long bestScore = Long.MAX_VALUE;
-		final boolean horizontal = dir.equals("left") || dir.equals("right");
-		for (View v : candidates()) {
-			if (v == navFocus)
-				continue;
-			final Rect r = rectOf(v);
-			final boolean sameLine = horizontal ? (r.top < cur.centerY() && r.bottom > cur.centerY())
-					: (r.left < cur.centerX() && r.right > cur.centerX());
-			if (!sameLine)
-				continue;
-			// the farthest key on the opposite side
-			final long score;
-			switch (dir) {
-				case "left": score = -r.centerX(); break;   // rightmost
-				case "right": score = r.centerX(); break;   // leftmost
-				case "up": score = -r.centerY(); break;     // bottom row
-				default: score = r.centerY(); break;        // top row
-			}
-			if (score < bestScore) {
-				bestScore = score;
-				best = v;
-			}
-		}
-		return best;
 	}
 
 	/** Right stick (and D-pad at the end of a list): scroll whatever is showing. */
@@ -315,6 +288,7 @@ abstract class DsNav extends DsKeyboard {
 		if (ringDrawable == null) {
 			ringDrawable = new CursorDrawable(ds.T.highlight);
 		}
+		ringDrawable.setShape(v.getBackground());
 		v.setForeground(ringDrawable);
 		ringDrawable.land();
 	}
@@ -333,6 +307,7 @@ abstract class DsNav extends DsKeyboard {
 		if (navRing == null)
 			return;
 		navRing.setVisibility(View.GONE);
+		refreshBadges();
 		if (!navOn || !ds.controller) {
 			ringTo(null);
 			return;

@@ -22,20 +22,20 @@ final class PadBindings {
 	}
 
 	static final Action[] ACTIONS = {
-			new Action("confirm", "Confirm / Yes", "Yes, OK, Attack, the first card action (Summon, Activate)", false),
-			new Action("cancel", "Cancel / No / Back", "No, cancel, Defense; steps back in menus", false),
-			new Action("primary", "Main action", "The highlighted action on the bottom screen", false),
-			new Action("secondary", "Second action", "The second card action (Set) and the other answer", false),
-			new Action("toggle", "Field \u2194 buttons", "Move between the top-screen cursor and the bottom screen", false),
-			new Action("shortcut", "Shortcut", "Extra Deck in duels, Save in the deck editor", false),
-			new Action("phase_prev", "Previous phase", "Also the cursor left in the keyboard", false),
-			new Action("phase_next", "Next phase", "Also the cursor right in the keyboard", false),
-			new Action("tab_prev", "Previous tab", "Bottom-screen tabs; symbols in the keyboard", false),
-			new Action("tab_next", "Next tab", "Bottom-screen tabs; shift in the keyboard", false),
-			new Action("grave", "Open Graveyard", "Your Graveyard, straight away", true),
-			new Action("banished", "Open Banished", "Your banished cards, straight away", true),
-			new Action("extra", "Open Extra Deck", "Your Extra Deck, straight away", true),
-			new Action("hide_cursor", "Hide cursor", "Put the top-screen cursor away", true),
+			new Action("confirm", "Confirm", "Accepts a prompt or performs the first card action", false),
+			new Action("cancel", "Cancel", "Declines a prompt or returns to the previous screen", false),
+			new Action("primary", "Primary action", "Performs the highlighted action on the bottom screen", false),
+			new Action("secondary", "Secondary action", "Performs the second card action, such as Set", false),
+			new Action("toggle", "Switch screens", "Moves control between the top and bottom screens", false),
+			new Action("shortcut", "Shortcut", "Opens the Extra Deck in duels; saves in the deck editor", false),
+			new Action("phase_prev", "Previous phase", "Moves the text cursor left on the keyboard", false),
+			new Action("phase_next", "Next phase", "Moves the text cursor right on the keyboard", false),
+			new Action("tab_prev", "Previous tab", "Switches to symbols on the keyboard", false),
+			new Action("tab_next", "Next tab", "Shift on the keyboard", false),
+			new Action("grave", "Open Graveyard", "Shows your Graveyard", true),
+			new Action("banished", "Open Banished", "Shows your banished cards", true),
+			new Action("extra", "Open Extra Deck", "Shows your Extra Deck", true),
+			new Action("hide_cursor", "Hide cursor", "Hides the cursor on the top screen", true),
 	};
 
 	private final SharedPreferences prefs;
@@ -128,7 +128,7 @@ final class PadBindings {
 			case KeyEvent.KEYCODE_BUTTON_Z: return "Z";
 			default:
 				if (code >= KeyEvent.KEYCODE_BUTTON_1 && code <= KeyEvent.KEYCODE_BUTTON_16)
-					return "Btn " + (code - KeyEvent.KEYCODE_BUTTON_1 + 1);
+					return "Button " + (code - KeyEvent.KEYCODE_BUTTON_1 + 1);
 				return "#" + code;
 		}
 	}

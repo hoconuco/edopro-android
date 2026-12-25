@@ -65,7 +65,7 @@ abstract class DsMenu extends DsDeck {
 
 	void buildThemes() {
 		themesList.removeAllViews();
-		themesList.addView(heading("Look"));
+		themesList.addView(heading("Appearance"));
 		final boolean match = ds.matchGameBackground();
 		final var matchRow = new LinearLayout(getContext());
 		matchRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -80,10 +80,10 @@ abstract class DsMenu extends DsDeck {
 		mcol.setOrientation(LinearLayout.VERTICAL);
 		final var mt = label(16, ds.T.text);
 		mt.setTypeface(uiBold());
-		mt.setText("Use on the game screen too");
+		mt.setText("Match the game screen");
 		mcol.addView(mt);
 		final var ms = label(12, ds.T.subtle);
-		ms.setText("Same hex background on both screens; dark, AMOLED-friendly gradients");
+		ms.setText("Use this theme's background on both screens");
 		mcol.addView(ms);
 		matchRow.addView(mcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 		// a small pill switch
@@ -115,10 +115,10 @@ abstract class DsMenu extends DsDeck {
 		lcol.setOrientation(LinearLayout.VERTICAL);
 		final var lt = label(16, ds.T.text);
 		lt.setTypeface(uiBold());
-		lt.setText("Controller buttons");
+		lt.setText("Button layout");
 		lcol.addView(lt);
 		final var ls = label(12, ds.T.subtle);
-		ls.setText(nin ? "Nintendo: A is the right button, B the bottom one" : "Xbox: A is the bottom button, B the right one");
+		ls.setText(nin ? "Nintendo: A on the right, B at the bottom" : "Xbox: A at the bottom, B on the right");
 		lcol.addView(ls);
 		layoutRow.addView(lcol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 		layoutRow.addView(button(nin ? "Nintendo" : "Xbox", 13, true, false, true, null, () -> {
@@ -178,7 +178,7 @@ abstract class DsMenu extends DsDeck {
 		settingsList.removeAllViews();
 		if (ds.settingsRaw.isEmpty()) {
 			final var t = label(15, ds.T.subtle);
-			t.setText("Settings will appear here");
+			t.setText("Settings are not available right now");
 			settingsList.addView(t, matchWrap(dp(12)));
 			return;
 		}
@@ -413,15 +413,15 @@ abstract class DsMenu extends DsDeck {
 	void buildControls() {
 		final boolean nin = ds.nintendoLayout();
 		final int[] codes = ds.bindings.codes(nin);
-		themesList.addView(heading("Controls"), matchWrap(dp(14)));
+		themesList.addView(heading("Button assignments"), matchWrap(dp(14)));
 		final var note = label(12, ds.T.subtle);
-		note.setText("Tap an action, then press the button you want for it. A button already in use swaps places. Hold an extra action to clear it.");
+		note.setText("Select an action, then press the button to assign. If that button is already in use, the two are swapped. Press and hold an additional action to clear it.");
 		themesList.addView(note, matchWrap(dp(2)));
 		for (int i = 0; i < PadBindings.ACTIONS.length; i++) {
 			final int action = i;
 			final var a = PadBindings.ACTIONS[i];
 			if (a.extra && i > 0 && !PadBindings.ACTIONS[i - 1].extra)
-				themesList.addView(heading("Extra actions"), matchWrap(dp(12)));
+				themesList.addView(heading("Additional actions"), matchWrap(dp(12)));
 			final var card = settingCard();
 			final var top = titled(card, a.title, a.help);
 			final boolean waiting = ds.capturing == action;
@@ -461,7 +461,7 @@ abstract class DsMenu extends DsDeck {
 		themesList.addView(heading("Cursor and sticks"), matchWrap(dp(14)));
 		// speed
 		var card = settingCard();
-		var top = titled(card, "Cursor speed", "How fast the cursor moves, or repeats its jumps while the stick is held");
+		var top = titled(card, "Cursor speed", "Movement speed while the left stick is held");
 		final var speedShown = label(14, ds.T.highlight);
 		speedShown.setTypeface(uiBold());
 		top.addView(speedShown);
@@ -472,7 +472,7 @@ abstract class DsMenu extends DsDeck {
 		themesList.addView(card, matchWrap(dp(6)));
 		// snap
 		card = settingCard();
-		titled(card, "Cursor in duels", "Jump from card to card, or move freely like a mouse");
+		titled(card, "Cursor in duels", "Move from card to card, or freely across the screen");
 		card.addView(segments(new String[]{"Card to card", "Free"}, ds.bindings.snap() == 0 ? 1 : 0, v -> {
 			ds.bindings.set("pad_snap", v == 0 ? 2 : 0);
 			ds.sendControls();
@@ -481,7 +481,7 @@ abstract class DsMenu extends DsDeck {
 		themesList.addView(card, matchWrap(dp(6)));
 		// auto-hide
 		card = settingCard();
-		top = titled(card, "Hide the cursor after", "Seconds without moving; card to card it only dims. 0: never");
+		top = titled(card, "Hide cursor when idle", "In card-to-card mode, the cursor dims instead");
 		final var hideShown = label(14, ds.T.highlight);
 		hideShown.setTypeface(uiBold());
 		top.addView(hideShown);
@@ -492,7 +492,7 @@ abstract class DsMenu extends DsDeck {
 		themesList.addView(card, matchWrap(dp(6)));
 		// dead zone
 		card = settingCard();
-		top = titled(card, "Stick dead zone", "Raise it if the cursor drifts on its own");
+		top = titled(card, "Stick dead zone", "Increase this if the cursor drifts");
 		final var dzShown = label(14, ds.T.highlight);
 		dzShown.setTypeface(uiBold());
 		top.addView(dzShown);
@@ -503,7 +503,7 @@ abstract class DsMenu extends DsDeck {
 		themesList.addView(card, matchWrap(dp(6)));
 		// scroll direction
 		card = settingCard();
-		top = titled(card, "Right stick scrolling", ds.bindings.invertScroll() ? "Inverted: push up to scroll down" : "Normal: push up to scroll up");
+		top = titled(card, "Right stick scrolling", ds.bindings.invertScroll() ? "Push up to scroll down" : "Push up to scroll up");
 		final boolean inv = ds.bindings.invertScroll();
 		top.addView(button(inv ? "Inverted" : "Normal", 13, true, inv, true, null, () -> {
 			ds.bindings.setInvert(!inv);
@@ -512,7 +512,7 @@ abstract class DsMenu extends DsDeck {
 		}));
 		themesList.addView(card, matchWrap(dp(6)));
 		// reset
-		themesList.addView(button("\u21BA Reset controls to defaults", 14, false, false, true, null, () -> {
+		themesList.addView(button("\u21BA Restore default controls", 14, false, false, true, null, () -> {
 			ds.bindings.reset();
 			ds.sendControls();
 			buildThemes();

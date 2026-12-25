@@ -20,12 +20,18 @@ final class CursorDrawable extends Drawable {
 	private final int color;
 	private final float density;
 	private long landed = 0;
+	private KeyDrawable shape = null; // on a keyboard key: follow its outline
+	private final android.graphics.Path path = new android.graphics.Path();
 	private final Runnable tick = this::invalidateSelf;
 
 	CursorDrawable(int color) {
 		this.color = color;
 		density = android.content.res.Resources.getSystem().getDisplayMetrics().density;
 		line.setStyle(Paint.Style.STROKE);
+	}
+
+	void setShape(Drawable background) {
+		shape = background instanceof KeyDrawable ? (KeyDrawable) background : null;
 	}
 
 	void land() {
@@ -37,7 +43,12 @@ final class CursorDrawable extends Drawable {
 		line.setStrokeWidth(width);
 		line.setColor(c);
 		final float in = inset + width / 2;
-		if (b.width() > 2 * in && b.height() > 2 * in)
+		if (b.width() <= 2 * in || b.height() <= 2 * in)
+			return;
+		if (shape != null) {
+			shape.outline(path, b, in);
+			canvas.drawPath(path, line);
+		} else
 			canvas.drawRect(b.left + in, b.top + in, b.right - in, b.bottom - in, line);
 	}
 

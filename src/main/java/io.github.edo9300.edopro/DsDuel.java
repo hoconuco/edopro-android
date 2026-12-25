@@ -72,12 +72,12 @@ abstract class DsDuel extends DsChoice {
 		for (int i = 0; i < options.size(); i++)
 			if (options.get(i).has(F_PRESSED))
 				on = i;
-		final String label = on < 0 ? "\u26D3 Chain: Norm" : "\u26D3 " + options.get(on).label;
+		final String label = on < 0 ? "\u26D3 Chain: Normal" : "\u26D3 " + options.get(on).label;
 		final int current = on;
 		// as wide as its longest setting, so the button keeps one size as it cycles
 		final var paint = label(13, ds.T.text).getPaint();
 		paint.setTypeface(uiBold());
-		float widest = paint.measureText("\u26D3 Chain: Norm");
+		float widest = paint.measureText("\u26D3 Chain: Normal");
 		for (Control c : options)
 			widest = Math.max(widest, paint.measureText("\u26D3 " + c.label));
 		final View b = button(label, 13, true, on >= 0, true, null, () -> {

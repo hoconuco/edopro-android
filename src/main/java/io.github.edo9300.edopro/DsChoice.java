@@ -72,11 +72,11 @@ abstract class DsChoice extends DsNav {
 			case 0x08: where = "Spell/Trap"; break;
 			case 0x10: where = "GY"; break;
 			case 0x20: where = "Banished"; break;
-			case 0x40: where = "Extra"; break;
+			case 0x40: where = "Extra Deck"; break;
 			case 0x80: where = "Material"; break;
 			default: where = ""; break;
 		}
-		return c.controller == 1 ? "Opp " + where : where;
+		return c.controller == 1 ? "Opp. " + where : where;
 	}
 
 	void refreshThumbs() {
@@ -196,7 +196,7 @@ abstract class DsChoice extends DsNav {
 		if (!hasCards) {
 			cardsTitle.setVisibility(View.GONE);
 			choiceSub.setVisibility(View.GONE);
-			choiceText.setText(question.isEmpty() ? "Make your choice" : question);
+			choiceText.setText(question.isEmpty() ? "Choose an option" : question);
 			choiceText.setTextSize(TypedValue.COMPLEX_UNIT_SP, question.length() > 140 ? 18 : 23);
 			if (ds.zones != null)
 				choiceOptions.addView(zoneGrid(ds.zones[0], ds.zones[1]), 0, matchWrap(dp(16)));
@@ -226,8 +226,8 @@ abstract class DsChoice extends DsNav {
 		boolean anyOps = false;
 		for (CardEntry c : ds.cardList)
 			anyOps |= c.ops != 0;
-		choiceSub.setText(anyOps ? "Flashing cards can be used now \u2022 hold for the full card" : ds.cardListKind.equals("field") ? "Tap a card to pick it on the field \u2022 hold for the full card"
-				: picking ? "Tap to choose \u2022 hold for the full card" : "Hold a card for the full card");
+		choiceSub.setText(anyOps ? "Flashing cards can be used now \u2022 Hold a card for details" : ds.cardListKind.equals("field") ? "Select a card on the field \u2022 Hold a card for details"
+				: picking ? "Select a card \u2022 Hold for details" : "Hold a card for details");
 		choiceSub.setVisibility(View.VISIBLE);
 		View first = null, firstUsable = null;
 		for (CardEntry c : ds.cardList) {
@@ -384,9 +384,9 @@ abstract class DsChoice extends DsNav {
 		final int left = (selectable & (1L << 22)) != 0 && (selectable & (1L << 5)) == 0 ? 22 : 5;
 		final int right = (selectable & (1L << 21)) != 0 && (selectable & (1L << 6)) == 0 ? 21 : 6;
 		emz.addView(new View(getContext()), zoneLp());
-		emz.addView(zoneCell(selectable, selected, left, "EX"), zoneLp());
+		emz.addView(zoneCell(selectable, selected, left, "EMZ"), zoneLp());
 		emz.addView(new View(getContext()), zoneLp());
-		emz.addView(zoneCell(selectable, selected, right, "EX"), zoneLp());
+		emz.addView(zoneCell(selectable, selected, right, "EMZ"), zoneLp());
 		emz.addView(new View(getContext()), zoneLp());
 		grid.addView(emz, matchWrap(dp(4)));
 		grid.addView(zoneRow(selectable, selected, new int[]{0, 1, 2, 3, 4}, "M"), matchWrap(dp(4)));
@@ -394,7 +394,7 @@ abstract class DsChoice extends DsNav {
 		// Field and Pendulum Zones only when offered
 		final var extra = new LinearLayout(getContext());
 		extra.setOrientation(LinearLayout.HORIZONTAL);
-		final String[] names = {"Field", "P left", "P right"};
+		final String[] names = {"Field", "Left PZ", "Right PZ"};
 		for (int i = 0; i < 3; i++)
 			if ((selectable & (1L << (13 + i))) != 0)
 				extra.addView(zoneCell(selectable, selected, 13 + i, names[i]), zoneLp());

@@ -172,13 +172,14 @@ abstract class DsBase extends Presentation {
 
 	FrameLayout kb;
 	TextView kbText;
-	LinearLayout kbRows;
+	KeyHive kbKeys;
+	FrameLayout kbCancel;
 	final StringBuilder kbValue = new StringBuilder();
 	int kbCursor = 0;
-	boolean kbShift = false, kbSymbols = false, kbPassword = false, kbAccepting = false;
+	boolean kbShift = false, kbCaps = false, kbNumber = false, kbSymbols = false, kbPassword = false, kbAccepting = false;
 	String kbOriginal = "";
 
-	long kbToggleAt = 0;
+	long kbToggleAt = 0, kbShiftAt = 0;
 	boolean deckMoreOpen = false;
 	int pickerKind = 0; // 0 none, 1 decks, 2 banlists (opened from the deck header)
 	ScrollView gridScroll;
@@ -247,12 +248,13 @@ abstract class DsBase extends Presentation {
 		return lp;
 	}
 
-	/** A controller glyph, coloured like the Duo's face buttons. */
+	/** A controller glyph, coloured like the Duo's face buttons. A leading "=" names the button
+	 *  itself, for screens where the player's own button assignments don't apply. */
 	TextView glyph(String which) {
 		final var g = label(12, Color.WHITE);
 		g.setTypeface(uiBold());
 		g.setGravity(Gravity.CENTER);
-		which = ds.boundName(which); // the button the player put this on
+		which = which.startsWith("=") ? which.substring(1) : ds.boundName(which); // the button the player put this on
 		g.setText(which);
 		final var bg = new HudDrawable();
 		int color = Color.rgb(90, 90, 110);

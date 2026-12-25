@@ -183,7 +183,7 @@ abstract class DsDeck extends DsDuel {
 		// Switching decks with unsaved edits silently drops them in the game: ask first
 		confirmRow.removeAllViews();
 		if (pendingExit) {
-			confirmText.setText("Unsaved changes will be lost. Exit anyway?");
+			confirmText.setText("This deck has unsaved changes. Save before exiting?");
 			confirmRow.addView(confirmText, matchWrap(dp(6)));
 			final var buttons = new FlowLayout(getContext(), dp(8));
 			Control save = null, exit = null;
@@ -192,23 +192,23 @@ abstract class DsDeck extends DsDuel {
 				if (c.role == R_EXIT) exit = c;
 			}
 			final Control fs = save, fe = exit;
-			buttons.addView(button("Save & exit", 14, true, true, fs != null && fe != null, null, () -> {
+			buttons.addView(button("Save and exit", 14, true, true, fs != null && fe != null, null, () -> {
 				// queued in order: the save finishes before the editor closes
 				click(fs.index);
 				click(fe.index);
 				cancelConfirm();
 			}));
-			buttons.addView(button("Exit", 14, true, false, fe != null, null, () -> {
+			buttons.addView(button("Exit without saving", 14, true, false, fe != null, null, () -> {
 				click(fe.index);
 				cancelConfirm();
 			}));
 			buttons.addView(button("Cancel", 14, true, false, true, null, this::cancelConfirm));
 			confirmRow.addView(buttons, matchWrap(dp(6)));
 		} else if (pendingDeck >= 0) {
-			confirmText.setText("Unsaved changes will be lost. Switch deck anyway?");
+			confirmText.setText("This deck has unsaved changes. Save before switching decks?");
 			confirmRow.addView(confirmText, matchWrap(dp(6)));
 			final var buttons = new FlowLayout(getContext(), dp(8));
-			buttons.addView(button("Save first", 14, true, true, true, null, () -> {
+			buttons.addView(button("Save and switch", 14, true, true, true, null, () -> {
 				for (Control c : tools)
 					if (c.label.equals(saveLabel(tools))) {
 						click(c.index);
@@ -219,7 +219,7 @@ abstract class DsDeck extends DsDuel {
 				bindControls();
 			}));
 			final int target = pendingDeck;
-			buttons.addView(button("Switch", 14, true, false, true, null, () -> {
+			buttons.addView(button("Switch without saving", 14, true, false, true, null, () -> {
 				pendingDeck = -1;
 				callNative(() -> EpNativeActivity.dualScreenCombo(0, target));
 			}));
@@ -247,14 +247,14 @@ abstract class DsDeck extends DsDuel {
 			if (ds.cardState.limit == 0)
 				sb.append("  Forbidden");
 			cardCount.setText(sb);
-			cardFlow.addView(button("\uFF0B SIDE", 15, true, false, ds.cardState.canAdd, null,
+			cardFlow.addView(button("\uFF0B Side", 15, true, false, ds.cardState.canAdd, null,
 					() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(1, 0))));
-			cardFlow.addView(button("\uFF0B ADD", 15, true, true, ds.cardState.canAdd, null,
+			cardFlow.addView(button("\uFF0B Add", 15, true, true, ds.cardState.canAdd, null,
 					() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(0, 0))));
-			cardFlow.addView(button("\uFF0D REMOVE", 15, true, false, inDeck + ds.cardState.inSide > 0, null,
+			cardFlow.addView(button("\uFF0D Remove", 15, true, false, inDeck + ds.cardState.inSide > 0, null,
 					() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(2, 0))));
 		} else {
-			cardCount.setText(ds.mode.equals("side") ? "Side deck: tap cards on the top screen to swap them" : "");
+			cardCount.setText(ds.mode.equals("side") ? "Select cards on the top screen to move them to or from the Side Deck" : "");
 		}
 		cardCount.setTextColor(ds.T.text);
 		cardCount.setVisibility(cardCount.getText().length() == 0 ? View.GONE : View.VISIBLE);
@@ -493,7 +493,7 @@ abstract class DsDeck extends DsDuel {
 		gridBox.removeAllViews();
 		if (ds.tab == 1) {
 			gridBox.addView(heading(ds.resultCount > ds.results.size()
-					? "Results: " + ds.resultCount + " (first " + ds.results.size() + " \u2014 narrow the search)"
+					? "Results: " + ds.resultCount + " (showing the first " + ds.results.size() + ")"
 					: "Results: " + ds.resultCount));
 			final var flow = new FlowLayout(getContext(), dp(8));
 			for (Integer code : ds.results) {
