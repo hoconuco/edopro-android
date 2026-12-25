@@ -198,6 +198,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	static final class CardEntry {
 		int index, code, controller, location;
 		int order; // ordering cards: the number given so far (0 = not yet)
+		int ops; // what can be done with it right from the list (keys of cardOps)
 		boolean selected;
 	}
 
@@ -240,6 +241,10 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	String cardListKind = "", cardListTitle = "";
 	boolean fieldCancel = false;
 	boolean sorting = false; // the open card list asks to put cards in order
+	final java.util.LinkedHashMap<Integer, String> cardOps = new java.util.LinkedHashMap<>(); // Activate, Special Summon...
+	String backLabel = ""; // what B does while the controller is on an open list ("" = back to the field)
+	int materialsCode = 0, materialsCount = 0; // Xyz materials of the monster under the cursor
+	String materialsText = "";
 	long[] zones = null; // {selectable, selected} bits while a zone is to be picked
 	String debugText = "";
 	final ArrayList<CardEntry> cardList = new ArrayList<>();
@@ -728,6 +733,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		String listKind = "", listTitle = "";
 		boolean newFieldCancel = false, newSorting = false;
 		long[] newZones = null;
+		final var newOps = new java.util.LinkedHashMap<Integer, String>();
+		String newBack = "", newMaterials = "";
+		int newMatCode = 0, newMatCount = 0;
 		String newDebug = "";
 		DeckInfo newDeckInfo = null;
 		CardState newCardState = null;
@@ -783,6 +791,17 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					case "zones":
 						newZones = new long[]{Long.parseLong(f[1]), f.length > 2 ? Long.parseLong(f[2]) : 0};
 						break;
+					case "cardop":
+						newOps.put(Integer.parseInt(f[1]), f[2]);
+						break;
+					case "back":
+						newBack = f[1];
+						break;
+					case "materials":
+						newMatCode = Integer.parseInt(f[1]);
+						newMatCount = Integer.parseInt(f[2]);
+						newMaterials = f[3];
+						break;
 					case "sorting":
 						newSorting = true;
 						break;
@@ -801,6 +820,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 						c.controller = Integer.parseInt(f[4]);
 						c.location = Integer.parseInt(f[5]);
 						c.order = f.length > 6 ? Integer.parseInt(f[6]) : 0;
+						c.ops = f.length > 7 ? Integer.parseInt(f[7]) : 0;
 						newCards.add(c);
 						break;
 					}
@@ -876,6 +896,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final long[] fZones = newZones;
 		final String fDebug = newDebug;
 		final int fResultCount = newResultCount;
+		final String fBack = newBack, fMaterials = newMaterials;
+		final int fMatCode = newMatCode, fMatCount = newMatCount;
 		ui.post(() -> {
 			if (!backgroundSent)
 				applyGameBackground();
@@ -922,9 +944,33 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			cardListTitle = fListTitle;
 			cardList.clear();
 			cardList.addAll(newCards);
-			if (presentation != null)
+			cardOps.clear();
+			cardOps.putAll(newOps);
+			backLabel = fBack;
+			final boolean newMat = fMatCode != materialsCode || fMatCount != materialsCount || !fMaterials.equals(materialsText);
+			materialsCode = fMatCode;
+			materialsCount = fMatCount;
+			materialsText = fMaterials;
+			if (presentation != null) {
+				if (newMat)
+					presentation.bindMaterials();
 				presentation.bindControls();
+			}
 		});
+	}
+
+	/** "Materials (2): Card A, Card B" for the shown card if it's an Xyz Monster under the cursor, else empty. */
+	String materialsLine() {
+		if (materialsCode == 0 || materialsCode != cardCode)
+			return "";
+		return "Materials (" + materialsCount + ")" + (materialsText.isEmpty() ? "" : ": " + materialsText);
+	}
+
+	/** Frame around cards that can do something: gold, or cyan where the theme's own accent is gold. */
+	int flashColor() {
+		final float[] hsv = new float[3];
+		Color.colorToHSV(T.highlight, hsv);
+		return hsv[1] > 0.3f && hsv[0] > 25 && hsv[0] < 70 ? Color.rgb(64, 224, 255) : Color.rgb(255, 200, 40);
 	}
 
 	/** Thumbnail for the card lists; asks the game for the picture the first time. */
@@ -994,6 +1040,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 	volatile int keyboardFlags = 0;
 	// read by the game thread when Back is pressed (see back())
+	volatile boolean pickOpen = false; // a card of the open list shows its actions
 	volatile boolean viewerOpen = false, pickerOpen = false, confirmOpen = false, dirtyEditing = false;
 
 	/** Back button: close what this screen has open, or guard unsaved deck edits. */
@@ -1002,6 +1049,13 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			return false;
 		if (viewerOpen) {
 			ui.post(() -> presentation.closeViewer());
+			return true;
+		}
+		if (pickOpen) {
+			ui.post(() -> {
+				if (presentation != null)
+					presentation.dropPick();
+			});
 			return true;
 		}
 		if (confirmOpen) {
@@ -1245,6 +1299,25 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			v.setScaleX(1.25f);
 			v.setScaleY(1.25f);
 			v.animate().scaleX(1f).scaleY(1f).setDuration(300).setInterpolator(new OvershootInterpolator(2f)).start();
+		}
+
+		/** a frame that keeps flashing for as long as it's on screen */
+		static void blink(View v) {
+			final var a = android.animation.ObjectAnimator.ofFloat(v, "alpha", 1f, 0.15f);
+			a.setDuration(520);
+			a.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+			a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+			v.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+				@Override
+				public void onViewAttachedToWindow(View view) {
+					a.start();
+				}
+
+				@Override
+				public void onViewDetachedFromWindow(View view) {
+					a.cancel();
+				}
+			});
 		}
 
 		/** buttons sink a little under the finger */

@@ -104,7 +104,8 @@ abstract class DsBase extends Presentation {
 
 	// card
 	ImageView image;
-	TextView name, details, text, placeholder;
+	TextView name, details, materials, text, placeholder;
+	LinearLayout cardTextColumn; // materials and effect text, scrolled together
 	ScrollView textScroll;
 	View cardView;
 	// lists
@@ -154,6 +155,8 @@ abstract class DsBase extends Presentation {
 	boolean choiceActive = false;
 	boolean cardsDetailOn = false;
 	LinearLayout cardsButtons;
+	FrameLayout cardsClose; // the X of a list that is only being looked at
+	int pickedCard = -1; // card of the open list whose actions are showing
 	View chatBar;
 	boolean pilesOpponent = false;
 	// controller navigation of this screen
@@ -161,6 +164,8 @@ abstract class DsBase extends Presentation {
 	View navRing, navFocus;
 	FrameLayout navFrame;
 	final Rect navLast = new Rect();
+	final Rect navReturn = new Rect(); // where the focus was before a question took the screen
+	boolean navRestore = false;
 	long lastTabStep = 0;
 
 	/* ---- on-screen keyboard (replaces Android's popup while this screen is up) ---- */
@@ -408,11 +413,16 @@ abstract class DsBase extends Presentation {
 
 	/** A button that presses the matching button in the game. */
 	View button(Control c, float sp, boolean compact) {
+		return button(c, sp, compact, false);
+	}
+
+	/** {@code inList}: under a grid of cards, where A picks the card under the cursor and Y confirms. */
+	View button(Control c, float sp, boolean compact, boolean inList) {
 		String hint = null;
 		final boolean question = c.group == G_PROMPT; // answers: A says yes, B says no
 		final boolean action = c.group == G_ACTION;   // card actions: A the first, X the second
 		switch (c.role) {
-			case R_PRIMARY: hint = question || action ? "A" : "Y"; break;
+			case R_PRIMARY: hint = (question && !inList) || action ? "A" : "Y"; break;
 			case R_SECONDARY: hint = question ? "B" : "X"; break;
 			case R_PHASE_L: hint = "L"; break;
 			case R_PHASE_R: hint = "R"; break;

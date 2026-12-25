@@ -245,15 +245,13 @@ abstract class DsDuel extends DsChoice {
 				who.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 			}
 			pilesRow.addView(who, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-			final String[] names = pilesOpponent ? new String[]{"Extra Deck", "Graveyard", "Banished", "Materials"}
-					: new String[]{"Extra Deck", "Graveyard", "Banished", "Deck", "Materials"};
+			final String[] names = pilesOpponent ? new String[]{"Extra Deck", "Graveyard", "Banished"}
+					: new String[]{"Extra Deck", "Graveyard", "Banished", "Deck"};
 			for (int i = 0; i < names.length; i++) {
 				final Runnable open;
 				if (pilesOpponent) {
-					final int which = new int[]{6, 4, 5, 7}[i];
+					final int which = new int[]{6, 4, 5}[i];
 					open = () -> callNative(() -> EpNativeActivity.dualScreenPile(which));
-				} else if (i == 4) {
-					open = () -> callNative(() -> EpNativeActivity.dualScreenPile(3));
 				} else {
 					final int loc = new int[]{0x40, 0x10, 0x20, 0x01}[i];
 					open = () -> callNative(() -> EpNativeActivity.dualScreenOpenPile(loc));

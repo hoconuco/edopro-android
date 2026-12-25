@@ -26,6 +26,14 @@ Two repositories, both on the `dual-screen` branch:
    game thread next frame
 ```
 
+### The cursor on the field
+
+In a duel the left stick jumps from card to card (`updateSelection`, `fieldSpots`, `nextSpot`) and
+`drawSelection` draws the frame. It still works by moving the game's mouse pointer to the middle of
+the card, so hovering and clicking stay the game's own. "Free" in Settings, or a window on the game
+screen (`jumpWanted`), brings the old pointer back. The D-pad always belongs to the bottom screen.
+A list that opens takes the controller and gives it back when it closes (`updateAutoNav`).
+
 Rules that keep this robust:
 
 * **The game's own windows are "parked"** off screen (moved to -20000,-20000), never hidden, so the
@@ -46,7 +54,10 @@ Rules that keep this robust:
 | `status` | life points, names, turn |
 | `prompt` | question text of an open window (yes/no, options, position…) |
 | `ctl idx group role flags label` | a game button; `idx` is what `dualScreenClickIndex` takes |
-| `cardlist kind title` + `card …` | cards to pick (`select`), look at (`display`) or tap on the field (`field`) |
+| `cardlist kind title` + `card …` | cards to pick (`select`), shown until OK (`display`), a pile being looked at (`view`: no answers, B or ✕ closes it) or on the field (`field`). A card's last field is what it can do right now, as `cardop` bits |
+| `cardop bit label` | name of an action a card of a `view` list may offer (Activate, Special Summon, Reset) |
+| `back label` | what B does while the controller is on the open list; absent: back to the field |
+| `materials code count names` | Xyz materials of the monster under the cursor, shown above its text |
 | `fieldcancel` | the field choice can be declined ("Don't activate") |
 | `deckinfo`, `deckcard`, `cardstate`, `result`, `resultcount`, `deckitem`, `lfitem`, `typeitem` | deck editor |
 | `setting idx kind group label value extra` | the game's settings window (main menu only) |
@@ -65,6 +76,7 @@ Flags: 1 enabled, 2 pressed, 4 current, 8 inert, 16 toggle.
 | `DsBase.java` | All view fields and the small factories: `label`, `button`, `panel`, `glyph`, `show`. |
 | `DsKeyboard.java` | On-screen keyboard. |
 | `DsNav.java` | Controller navigation (focus ring, D-pad, A/X presses, scrolling). |
+| `CursorDrawable.java` | The selection frame of the bottom screen. |
 | `DsChoice.java` | The question screen (card picks, yes/no, options). |
 | `DsDuel.java` | Duel header (LP, phases, tools), card actions, pile row. |
 | `DsDeck.java` | Deck editor header, add/remove strip, filters, grids. |
@@ -94,6 +106,9 @@ Before sharing the fork publicly, move `fork.jks` out of the repo.
 * Duel: normal summon/set, a search effect, an optional trigger ("Don't activate"),
   Synchro/Xyz/Link from the Extra Deck, attack/defense choice, a chain with quick effects,
   view Graveyard/Banished/Extra (yours and opponent's), chat, duel log, surrender/exit.
+* Lists: activate from the Graveyard and Extra Deck, a card with two effects, look at the Graveyard
+  while "activate an effect?" is waiting (closing it must bring the question back, unanswered).
+* Xyz Monster: materials line on hover, also with 0 materials and for the opponent's.
 * Controller: D-pad around both screens, A/B/X/Y, L/R phases, L2/R2 tabs, Back button.
 * Keyboard: type, symbols, shift, cursor with L/R, enter.
 

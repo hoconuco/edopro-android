@@ -461,7 +461,7 @@ abstract class DsMenu extends DsDeck {
 		themesList.addView(heading("Cursor and sticks"), matchWrap(dp(14)));
 		// speed
 		var card = settingCard();
-		var top = titled(card, "Cursor speed", "How fast the left stick moves the top-screen cursor");
+		var top = titled(card, "Cursor speed", "How fast the cursor moves, or repeats its jumps while the stick is held");
 		final var speedShown = label(14, ds.T.highlight);
 		speedShown.setTypeface(uiBold());
 		top.addView(speedShown);
@@ -472,16 +472,16 @@ abstract class DsMenu extends DsDeck {
 		themesList.addView(card, matchWrap(dp(6)));
 		// snap
 		card = settingCard();
-		titled(card, "Card snap", "How strongly the cursor grabs onto cards");
-		card.addView(segments(new String[]{"Off", "Light", "Normal", "Strong"}, ds.bindings.snap(), v -> {
-			ds.bindings.set("pad_snap", v);
+		titled(card, "Cursor in duels", "Jump from card to card, or move freely like a mouse");
+		card.addView(segments(new String[]{"Card to card", "Free"}, ds.bindings.snap() == 0 ? 1 : 0, v -> {
+			ds.bindings.set("pad_snap", v == 0 ? 2 : 0);
 			ds.sendControls();
 			buildThemes();
 		}), matchWrap(dp(8)));
 		themesList.addView(card, matchWrap(dp(6)));
 		// auto-hide
 		card = settingCard();
-		top = titled(card, "Hide the cursor after", "Seconds without moving; 0 keeps it on screen");
+		top = titled(card, "Hide the cursor after", "Seconds without moving; card to card it only dims. 0: never");
 		final var hideShown = label(14, ds.T.highlight);
 		hideShown.setTypeface(uiBold());
 		top.addView(hideShown);

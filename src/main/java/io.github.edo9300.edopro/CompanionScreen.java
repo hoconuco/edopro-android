@@ -110,7 +110,7 @@ final class CompanionScreen extends DsMenu {
 		frame.addView(navRing, new FrameLayout.LayoutParams(0, 0));
 		navFrame = frame;
 		buildKeyboard(frame);
-		frame.getViewTreeObserver().addOnGlobalLayoutListener(this::updateRing);
+		frame.getViewTreeObserver().addOnGlobalLayoutListener(this::onLaidOut);
 		frame.getViewTreeObserver().addOnScrollChangedListener(this::updateRing);
 		setContentView(frame);
 
@@ -158,8 +158,23 @@ final class CompanionScreen extends DsMenu {
 		details.setPadding(0, dp(4), 0, dp(8));
 		text = label(15, ds.T.text);
 		text.setLineSpacing(dp(2), 1f);
+		// Xyz materials, above the effect text and scrolling with it
+		materials = label(14, ds.T.highlight);
+		materials.setTypeface(uiBold());
+		materials.setPadding(0, 0, 0, dp(6));
+		materials.setVisibility(View.GONE);
+		cardTextColumn = new LinearLayout(getContext());
+		cardTextColumn.setOrientation(LinearLayout.VERTICAL);
+		cardTextColumn.addView(materials);
+		cardTextColumn.addView(text);
 		textScroll = new ScrollView(getContext());
-		textScroll.addView(text);
+		textScroll.setVerticalFadingEdgeEnabled(true); // a cut line fades out: there is more to scroll to
+		textScroll.setFadingEdgeLength(dp(18));
+		textScroll.addView(cardTextColumn);
+		textScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+			if (r - l != or - ol || b - t != ob - ot)
+				textScroll.post(this::fitCardText); // e.g. the card's action buttons took some room
+		});
 		info.addView(name);
 		info.addView(details);
 		info.addView(textScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -202,7 +217,13 @@ final class CompanionScreen extends DsMenu {
 		cardsTitle.setTypeface(uiBold());
 		cardsTitle.setMaxLines(3);
 		cardsTitle.setEllipsize(TextUtils.TruncateAt.END);
-		cardsPanel.addView(cardsTitle, matchWrap(0));
+		final var cardsHeader = new LinearLayout(getContext());
+		cardsHeader.setOrientation(LinearLayout.HORIZONTAL);
+		cardsHeader.setGravity(Gravity.CENTER_VERTICAL);
+		cardsHeader.addView(cardsTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+		cardsClose = new FrameLayout(getContext());
+		cardsHeader.addView(cardsClose, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+		cardsPanel.addView(cardsHeader, matchWrap(0));
 		choiceSub = label(12, ds.T.subtle);
 		cardsPanel.addView(choiceSub, matchWrap(dp(2)));
 		// card pictures, filling the width
@@ -440,7 +461,8 @@ final class CompanionScreen extends DsMenu {
 		}
 		viewerDetails.setText(sb);
 		viewerDetails.setVisibility(sb.length() == 0 ? View.GONE : View.VISIBLE);
-		viewerText.setText(ds.cardText);
+		final String mats = ds.materialsLine();
+		viewerText.setText(mats.isEmpty() ? ds.cardText : mats + "\n\n" + ds.cardText);
 	}
 
 	void closeViewer() {
@@ -499,6 +521,7 @@ final class CompanionScreen extends DsMenu {
 		details.setText(sb);
 		details.setVisibility(sb.length() == 0 ? View.GONE : View.VISIBLE);
 		text.setText(ds.cardText);
+		bindMaterials();
 		if (changed)
 			textScroll.scrollTo(0, 0);
 		if (viewerWanted != 0 && viewerWanted == ds.cardCode) {
@@ -513,6 +536,35 @@ final class CompanionScreen extends DsMenu {
 			bindControls();
 		}
 		refreshCardsDetail();
+	}
+
+	void bindMaterials() {
+		if (materials == null)
+			return;
+		final String line = ds.materialsLine();
+		materials.setText(line);
+		materials.setVisibility(line.isEmpty() ? View.GONE : View.VISIBLE);
+		textScroll.post(this::fitCardText);
+	}
+
+	private String fittedFor = "";
+
+	/** Makes the card text a little smaller when that's what it takes to show all of it; longer texts scroll. */
+	void fitCardText() {
+		final int w = textScroll.getWidth(), h = textScroll.getHeight();
+		if (w <= 0 || h <= 0)
+			return;
+		final String key = w + "x" + h + materials.getText() + "|" + text.getText();
+		if (key.equals(fittedFor))
+			return;
+		fittedFor = key;
+		for (float sp = 15f; sp >= 12f; sp -= 0.5f) {
+			text.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+			cardTextColumn.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+					View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+			if (cardTextColumn.getMeasuredHeight() <= h)
+				break;
+		}
 	}
 
 	String[] tabNames() {
@@ -651,7 +703,8 @@ final class CompanionScreen extends DsMenu {
 			key.append(';').append(r);
 		key.append("|L").append(ds.cardListKind).append(ds.cardListTitle).append(ds.fieldCancel).append(ds.sorting).append(ds.settingsRaw.hashCode()).append("|P").append(ds.turnPlayer);
 		for (CardEntry c : ds.cardList)
-			key.append('|').append(c.code).append(c.selected ? '*' : ' ').append(c.order);
+			key.append('|').append(c.code).append(c.selected ? '*' : ' ').append(c.order).append('o').append(c.ops);
+		key.append("|B").append(ds.backLabel).append(ds.cardOps);
 		if (ds.deckInfo != null)
 			key.append("|D").append(ds.deckInfo.editName).append(ds.deckInfo.name).append(ds.deckInfo.dirty).append(ds.deckInfo.main).append(',').append(ds.deckInfo.extra)
 					.append(',').append(ds.deckInfo.side).append(ds.deckInfo.banlist);
@@ -706,7 +759,7 @@ final class CompanionScreen extends DsMenu {
 			addLegend("\u271A", "Move");
 			addLegend("A", "Press");
 			addLegend("X", "Hold");
-			addLegend("B", "Field");
+			addLegend("B", ds.backLabel.isEmpty() ? "Field" : ds.backLabel);
 		} else if (choiceActive || cardActions) {
 			// a question or card actions are open: A confirms, B cancels
 			addLegend("A", "Confirm");

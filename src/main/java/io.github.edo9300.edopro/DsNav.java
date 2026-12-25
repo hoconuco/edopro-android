@@ -302,7 +302,7 @@ abstract class DsNav extends DsKeyboard {
 	/** The focus ring is drawn as the focused view's own foreground, so it scrolls, animates and
 	 *  clips together with it and stays underneath overlays like the full card view. */
 	private View ringOn;
-	private HudDrawable ringDrawable;
+	private CursorDrawable ringDrawable;
 
 	private void ringTo(View v) {
 		if (ringOn == v)
@@ -313,11 +313,20 @@ abstract class DsNav extends DsKeyboard {
 		if (v == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M)
 			return;
 		if (ringDrawable == null) {
-			ringDrawable = new HudDrawable();
-			ringDrawable.setCornerRadius(dp(4));
-			ringDrawable.setStroke(dp(3), ds.T.highlight);
+			ringDrawable = new CursorDrawable(ds.T.highlight);
 		}
 		v.setForeground(ringDrawable);
+		ringDrawable.land();
+	}
+
+	/** After a layout pass: a closed question gives the focus back to what had it before. */
+	void onLaidOut() {
+		if (navRestore) {
+			navRestore = false;
+			if (!choiceActive && !navReturn.isEmpty())
+				navFocus = nearest(navReturn);
+		}
+		updateRing();
 	}
 
 	void updateRing() {

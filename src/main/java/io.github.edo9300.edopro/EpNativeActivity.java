@@ -77,6 +77,10 @@ public class EpNativeActivity extends NativeActivity {
 
 	public static native void dualScreenOpenPile(int location);
 
+	public static native void dualScreenCardOp(int index, int op);
+
+	public static native void dualScreenCloseList();
+
 	public static native void dualScreenRequestImage(int code);
 
 	public static native void dualScreenSetBackground(int[] pixels, int width, int height, boolean menu);
