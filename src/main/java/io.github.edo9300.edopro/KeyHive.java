@@ -3,6 +3,8 @@ package io.github.edo9300.edopro;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -18,7 +20,7 @@ final class KeyHive extends ViewGroup {
 		final int row, col;
 		final KeyDrawable shape;
 		String id = "";
-		private View badge = null; // the controller button that does the same
+		private final Rect ink = new Rect();
 
 		Key(Context c, int row, int col, KeyDrawable shape) {
 			super(c);
@@ -33,65 +35,39 @@ final class KeyHive extends ViewGroup {
 
 		private boolean iconOnly = false;
 
-		/** Just a picture: drawn in the middle, without the empty text line below it. */
+		/** Just a picture (the compound drawable on top), no text. */
 		void setIconOnly() {
 			iconOnly = true;
 			invalidate();
 		}
 
-		void setBadge(View b) {
-			badge = b;
-			if (b != null) {
-				b.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-						MeasureSpec.makeMeasureSpec(b.getLayoutParams().height, MeasureSpec.EXACTLY));
-				final int w = Math.max(b.getMeasuredWidth(), b.getMeasuredHeight());
-				b.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
-						MeasureSpec.makeMeasureSpec(b.getMeasuredHeight(), MeasureSpec.EXACTLY));
-				b.layout(0, 0, w, b.getMeasuredHeight());
-			}
-			place();
-			invalidate();
-		}
-
-		private static final float SCALE = 0.78f;
-
-		/** The label makes room for the badge: beside it on the long keys, above it on the hexagons. */
-		void place() {
-			if (badge == null)
-				setPadding(0, 0, 0, 0);
-			else if (shape.wide)
-				setPadding(Math.round(badge.getWidth() * SCALE + getHeight() * 0.12f), 0, 0, 0);
-			else
-				setPadding(0, 0, 0, Math.round(badge.getHeight() * SCALE));
-		}
-
-		@Override
-		protected void onSizeChanged(int w, int h, int ow, int oh) {
-			super.onSizeChanged(w, h, ow, oh);
-			if (badge != null)
-				post(this::place);
-		}
-
+		/** Draws the label itself, exactly in the middle: TextView's own placing depends on the
+		 *  font's line height and, for a single line, on a scroll position. */
 		@Override
 		protected void onDraw(Canvas canvas) {
+			canvas.save();
+			canvas.translate(getScrollX() + getWidth() / 2f, getScrollY() + getHeight() / 2f);
 			final var icon = iconOnly ? getCompoundDrawables()[1] : null;
 			if (icon != null) {
-				canvas.save();
-				canvas.translate((getWidth() - icon.getBounds().width()) / 2f, (getHeight() - icon.getBounds().height()) / 2f);
+				canvas.translate(-icon.getBounds().width() / 2f, -icon.getBounds().height() / 2f);
 				icon.draw(canvas);
-				canvas.restore();
-			} else
-				super.onDraw(canvas);
-			if (badge == null)
-				return;
-			final float bw = badge.getWidth() * SCALE, bh = badge.getHeight() * SCALE;
-			canvas.save();
-			if (shape.wide)
-				canvas.translate(getHeight() * 0.21f, (getHeight() - bh) / 2);
-			else
-				canvas.translate((getWidth() - bw) / 2, getHeight() * 0.71f - bh / 2);
-			canvas.scale(SCALE, SCALE);
-			badge.draw(canvas);
+			} else {
+				final String s = getText().toString();
+				final Paint p = getPaint();
+				p.setColor(getCurrentTextColor());
+				final Paint.Align align = p.getTextAlign();
+				p.setTextAlign(Paint.Align.LEFT);
+				p.getTextBounds(s, 0, s.length(), ink);
+				final float x = -ink.exactCenterX(), y;
+				if (s.length() == 1 && s.charAt(0) > 0x2000)
+					y = -ink.exactCenterY(); // arrows and other signs: by their shape
+				else {
+					p.getTextBounds("H", 0, 1, ink); // letters: all on the same line
+					y = -ink.exactCenterY();
+				}
+				canvas.drawText(s, x, y, p);
+				p.setTextAlign(align);
+			}
 			canvas.restore();
 		}
 	}

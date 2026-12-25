@@ -307,7 +307,6 @@ abstract class DsNav extends DsKeyboard {
 		if (navRing == null)
 			return;
 		navRing.setVisibility(View.GONE);
-		refreshBadges();
 		if (!navOn || !ds.controller) {
 			ringTo(null);
 			return;

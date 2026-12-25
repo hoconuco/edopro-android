@@ -78,7 +78,6 @@ abstract class DsKeyboard extends DsBase {
 	private static final String[] BOTTOM = {PAGE, GLOBE, ",", SPACE, ".", LEFT, RIGHT, ENTER};
 
 	private TextView kbHint;
-	private int kbBadges = -1; // the controller state the badges were made for
 
 	void buildKeyboard(FrameLayout frame) {
 		kb = new FrameLayout(getContext());
@@ -114,10 +113,6 @@ abstract class DsKeyboard extends DsBase {
 		kbText.setEllipsize(TextUtils.TruncateAt.START);
 		box.addView(kbText, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
 		field.addView(box, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-		kbCancel = new FrameLayout(getContext());
-		final var cancelLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-		cancelLp.leftMargin = dp(8);
-		field.addView(kbCancel, cancelLp);
 		col.addView(field);
 
 		kbKeys = new KeyHive(getContext());
@@ -161,8 +156,6 @@ abstract class DsKeyboard extends DsBase {
 		kb.bringToFront();
 		navRing.bringToFront();
 		kbHint.setText(kbPassword ? "Enter password" : kbNumber ? "Enter a number" : "Enter text");
-		kbBadges = -1;
-		refreshBadges();
 		renderKeyboard();
 		callNative(() -> EpNativeActivity.dualScreenSetKeyboard(true));
 		// the controller starts in the middle of the keys: nothing is far away
@@ -172,24 +165,6 @@ abstract class DsKeyboard extends DsBase {
 			kbKeys.assemble();
 			updateRing();
 		});
-	}
-
-	/** The controller's buttons, shown on the keys that do the same (not for touch only). */
-	void refreshBadges() {
-		if (kbKeys == null || kb.getVisibility() != View.VISIBLE)
-			return;
-		final int state = ds.controller ? ds.nintendoLayout() ? 2 : 1 : 0;
-		if (state == kbBadges)
-			return;
-		kbBadges = state;
-		final boolean on = state != 0;
-		final String[] bottom = {"L2", null, null, "Select", null, "L", "R", "Y"};
-		for (int i = 0; i < bottom.length; i++)
-			kbKeys.key(LETTERS.length, i).setBadge(on && bottom[i] != null ? glyph("=" + bottom[i]) : null);
-		kbKeys.key(3, 0).setBadge(on && !kbSymbols ? glyph("=R2") : null);
-		kbKeys.key(3, 9).setBadge(on ? glyph("=B") : null);
-		kbCancel.removeAllViews();
-		kbCancel.addView(button("Cancel", 14, true, false, true, on ? "=X" : null, () -> kbCommand("cancel")));
 	}
 
 	void closeKeyboard(boolean accept) {
@@ -246,8 +221,6 @@ abstract class DsKeyboard extends DsBase {
 			case "page":
 				kbSymbols = !kbSymbols;
 				renderKeyboard();
-				kbBadges = -1; // the shift key is only on the letters
-				refreshBadges();
 				break;
 			case "shift": {
 				final long at = android.os.SystemClock.uptimeMillis();

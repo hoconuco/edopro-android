@@ -217,13 +217,7 @@ final class CompanionScreen extends DsMenu {
 		cardsTitle.setTypeface(uiBold());
 		cardsTitle.setMaxLines(3);
 		cardsTitle.setEllipsize(TextUtils.TruncateAt.END);
-		final var cardsHeader = new LinearLayout(getContext());
-		cardsHeader.setOrientation(LinearLayout.HORIZONTAL);
-		cardsHeader.setGravity(Gravity.CENTER_VERTICAL);
-		cardsHeader.addView(cardsTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-		cardsClose = new FrameLayout(getContext());
-		cardsHeader.addView(cardsClose, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-		cardsPanel.addView(cardsHeader, matchWrap(0));
+		cardsPanel.addView(cardsTitle, matchWrap(0));
 		choiceSub = label(12, ds.T.subtle);
 		cardsPanel.addView(choiceSub, matchWrap(dp(2)));
 		// card pictures, filling the width

@@ -155,7 +155,6 @@ abstract class DsBase extends Presentation {
 	boolean choiceActive = false;
 	boolean cardsDetailOn = false;
 	LinearLayout cardsButtons;
-	FrameLayout cardsClose; // the X of a list that is only being looked at
 	int pickedCard = -1; // card of the open list whose actions are showing
 	View chatBar;
 	boolean pilesOpponent = false;
@@ -173,7 +172,6 @@ abstract class DsBase extends Presentation {
 	FrameLayout kb;
 	TextView kbText;
 	KeyHive kbKeys;
-	FrameLayout kbCancel;
 	final StringBuilder kbValue = new StringBuilder();
 	int kbCursor = 0;
 	boolean kbShift = false, kbCaps = false, kbNumber = false, kbSymbols = false, kbPassword = false, kbAccepting = false;
@@ -248,13 +246,12 @@ abstract class DsBase extends Presentation {
 		return lp;
 	}
 
-	/** A controller glyph, coloured like the Duo's face buttons. A leading "=" names the button
-	 *  itself, for screens where the player's own button assignments don't apply. */
+	/** A controller glyph, coloured like the Duo's face buttons. */
 	TextView glyph(String which) {
 		final var g = label(12, Color.WHITE);
 		g.setTypeface(uiBold());
 		g.setGravity(Gravity.CENTER);
-		which = which.startsWith("=") ? which.substring(1) : ds.boundName(which); // the button the player put this on
+		which = ds.boundName(which); // the button the player put this on
 		g.setText(which);
 		final var bg = new HudDrawable();
 		int color = Color.rgb(90, 90, 110);

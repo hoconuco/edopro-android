@@ -105,10 +105,7 @@ abstract class DsChoice extends DsNav {
 		choiceOptions.removeAllViews();
 		final boolean hasCards = !ds.cardList.isEmpty();
 		choiceActive = hasCards || !ds.prompts.isEmpty() || !asks.isEmpty() || ds.fieldCancel || ds.zones != null;
-		final boolean viewing = ds.cardListKind.equals("view"); // a pile to look at: no answers, B or X closes it
-		cardsClose.removeAllViews();
-		if (viewing)
-			cardsClose.addView(button("\u2715", 14, true, false, true, "B", () -> callNative(EpNativeActivity::dualScreenCloseList)));
+		final boolean viewing = ds.cardListKind.equals("view"); // a pile to look at: no answers, B or Back closes it
 		if (!hasCards)
 			cardsDetailOn = false;
 		refreshCardsDetail();
