@@ -461,7 +461,7 @@ abstract class DsMenu extends DsDeck {
 		themesList.addView(heading("Cursor and sticks"), matchWrap(dp(14)));
 		// speed
 		var card = settingCard();
-		var top = titled(card, "Cursor speed", "Movement speed while the left stick is held");
+		var top = titled(card, "Cursor speed", "Movement speed while a stick is held");
 		final var speedShown = label(14, ds.T.highlight);
 		speedShown.setTypeface(uiBold());
 		top.addView(speedShown);
@@ -472,7 +472,7 @@ abstract class DsMenu extends DsDeck {
 		themesList.addView(card, matchWrap(dp(6)));
 		// snap
 		card = settingCard();
-		titled(card, "Cursor in duels", "Move from card to card, or freely across the screen");
+		titled(card, "Left stick in duels", "Moves from card to card, or freely across the screen");
 		card.addView(segments(new String[]{"Card to card", "Free"}, ds.bindings.snap() == 0 ? 1 : 0, v -> {
 			ds.bindings.set("pad_snap", v == 0 ? 2 : 0);
 			ds.sendControls();

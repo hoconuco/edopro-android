@@ -202,12 +202,13 @@ abstract class DsDuel extends DsChoice {
 		if (!chain.isEmpty())
 			tools.add(chainToggle(chain));
 		for (Control c : more)
-			tools.add(button(c, 13, true));
+			tools.add(c.role == R_SHUFFLE ? shuffleButton(c) : button(c, 13, true));
 		if (duel)
 			tools.add(button("\u2699 Menu", 13, true, ds.panelShown, true, null,
 					() -> callNative(EpNativeActivity::dualScreenTogglePanel)));
 		for (View v : tools) {
-			final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+			final var lp = v instanceof ImageView ? new LinearLayout.LayoutParams(dp(46), ViewGroup.LayoutParams.MATCH_PARENT)
+					: new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
 			if (toolsRow.getChildCount() > 0)
 				lp.leftMargin = dp(5);
 			toolsRow.addView(v, lp);
@@ -323,6 +324,25 @@ abstract class DsDuel extends DsChoice {
 		lp.leftMargin = lp.rightMargin = dp(3);
 		row.setLayoutParams(lp);
 		return row;
+	}
+
+	/** Shuffles the hand: just an icon. Used once per phase, it stays in place, dimmed. */
+	private View shuffleButton(Control c) {
+		final boolean on = c.has(F_ENABLED);
+		final var v = new ImageView(getContext());
+		v.setBackground(buttonBg(false));
+		v.setImageResource(R.drawable.ic_ds_shuffle);
+		v.setColorFilter(ds.T.btnText, android.graphics.PorterDuff.Mode.SRC_IN);
+		v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+		v.setPadding(dp(6), dp(6), dp(6), dp(6));
+		v.setContentDescription(c.label);
+		v.setEnabled(on);
+		v.setAlpha(on ? 1f : 0.35f);
+		if (on) {
+			Fx.pressable(v);
+			v.setOnClickListener(x -> click(c.index));
+		}
+		return v;
 	}
 
 	private int shownTurnKey = -1;

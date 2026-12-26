@@ -171,7 +171,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 
 	/* Matches the enums in porting_android.cpp */
 	static final int G_PHASE = 0, G_ACTION = 1, G_PROMPT = 2, G_DUEL = 3, G_DECK = 4, G_MENU = 5;
-	static final int R_PRIMARY = 1, R_SECONDARY = 2, R_PHASE_L = 3, R_PHASE_R = 4, R_SAVE = 5, R_FILTER = 6, R_DANGER = 7, R_EXIT = 8, R_MORE = 9;
+	static final int R_PRIMARY = 1, R_SECONDARY = 2, R_PHASE_L = 3, R_PHASE_R = 4, R_SAVE = 5, R_FILTER = 6, R_DANGER = 7, R_EXIT = 8, R_MORE = 9, R_SHUFFLE = 10;
 	static final int F_ENABLED = 1, F_PRESSED = 2, F_CURRENT = 4, F_INERT = 8, F_TOGGLE = 16;
 
 	static final class Control {

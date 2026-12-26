@@ -89,6 +89,8 @@ public class EpNativeActivity extends NativeActivity {
 
 	public static native void dualScreenSetKeyboard(boolean open);
 
+	public static native void dualScreenSetScrolling(boolean scrolling);
+
 	private boolean use_windbot;
 
 	private StorageOperations storage;

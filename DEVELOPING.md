@@ -31,7 +31,8 @@ Two repositories, both on the `dual-screen` branch:
 In a duel the left stick jumps from card to card (`updateSelection`, `fieldSpots`, `nextSpot`) and
 `drawSelection` draws the frame. It still works by moving the game's mouse pointer to the middle of
 the card, so hovering and clicking stay the game's own. "Free" in Settings, or a window on the game
-screen (`jumpWanted`), brings the old pointer back. The D-pad always belongs to the bottom screen.
+screen (`jumpWanted`), brings the old pointer back. The right stick moves a free cursor
+(`pad.floating`) unless the bottom screen has something to scroll (`reportScrolling`). The D-pad always belongs to the bottom screen.
 A list that opens takes the controller and gives it back when it closes (`updateAutoNav`).
 
 Rules that keep this robust:

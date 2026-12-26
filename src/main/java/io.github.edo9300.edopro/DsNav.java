@@ -303,9 +303,34 @@ abstract class DsNav extends DsKeyboard {
 		updateRing();
 	}
 
+	private Boolean scrollingSent = null;
+
+	/** In a duel the right stick moves the free cursor on the game screen; it scrolls down here only
+	 *  while there is something to scroll: the log, the chat, a long list, or a long card text
+	 *  while the controller is on this screen. */
+	private void reportScrolling() {
+		boolean scrolls = true;
+		if (ds.mode.equals("duel")) {
+			if (choiceActive)
+				scrolls = cardsFlow.getParent() instanceof View && canScroll((View) cardsFlow.getParent());
+			else
+				scrolls = ds.tab != 0 || navOn && canScroll(textScroll);
+		}
+		if (scrollingSent != null && scrollingSent == scrolls)
+			return;
+		scrollingSent = scrolls;
+		final boolean send = scrolls;
+		callNative(() -> EpNativeActivity.dualScreenSetScrolling(send));
+	}
+
+	private static boolean canScroll(View v) {
+		return v.isShown() && (v.canScrollVertically(1) || v.canScrollVertically(-1));
+	}
+
 	void updateRing() {
 		if (navRing == null)
 			return;
+		reportScrolling();
 		navRing.setVisibility(View.GONE);
 		if (!navOn || !ds.controller) {
 			ringTo(null);
