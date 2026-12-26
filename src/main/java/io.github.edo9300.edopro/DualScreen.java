@@ -239,6 +239,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	CardState cardState = null;
 	boolean controller = false;
 	String cardListKind = "", cardListTitle = "";
+	int fieldPick = -1; // the choice clicked on the game screen, if any
 	boolean fieldCancel = false;
 	boolean sorting = false; // the open card list asks to put cards in order
 	final java.util.LinkedHashMap<Integer, String> cardOps = new java.util.LinkedHashMap<>(); // Activate, Special Summon...
@@ -731,6 +732,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final var newResults = new ArrayList<Integer>();
 		int newResultCount = 0;
 		String listKind = "", listTitle = "";
+		int newFieldPick = -1;
 		boolean newFieldCancel = false, newSorting = false;
 		long[] newZones = null;
 		final var newOps = new java.util.LinkedHashMap<Integer, String>();
@@ -790,6 +792,9 @@ final class DualScreen implements DisplayManager.DisplayListener {
 						break;
 					case "zones":
 						newZones = new long[]{Long.parseLong(f[1]), f.length > 2 ? Long.parseLong(f[2]) : 0};
+						break;
+					case "pick":
+						newFieldPick = Integer.parseInt(f[1]);
 						break;
 					case "cardop":
 						newOps.put(Integer.parseInt(f[1]), f[2]);
@@ -891,6 +896,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		final DeckInfo fDeck = newDeckInfo;
 		final CardState fCard = newCardState;
 		final String fListKind = listKind, fListTitle = listTitle;
+		final int fFieldPick = newFieldPick;
 		final boolean fFieldCancel = newFieldCancel, fSorting = newSorting;
 		final String fStar = newStar;
 		final long[] fZones = newZones;
@@ -938,6 +944,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			resultCount = fResultCount;
 			cardListKind = fListKind;
 			fieldCancel = fFieldCancel;
+			fieldPick = fFieldPick;
 			sorting = fSorting;
 			zones = fZones;
 			debugText = fDebug;

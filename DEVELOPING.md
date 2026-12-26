@@ -56,6 +56,7 @@ Rules that keep this robust:
 | `ctl idx group role flags label` | a game button; `idx` is what `dualScreenClickIndex` takes |
 | `cardlist kind title` + `card …` | cards to pick (`select`), shown until OK (`display`), a pile being looked at (`view`: no answers, B or Back closes it) or on the field (`field`). A card's last field is what it can do right now, as `cardop` bits |
 | `cardop bit label` | name of an action a card of a `view` list may offer (Activate, Special Summon, Reset) |
+| `pick index` | the choice of a `field` list that was clicked on the game screen (choosing an effect to activate) |
 | `back label` | what B does while the controller is on the open list; absent: back to the field |
 | `materials code count names` | Xyz materials of the monster under the cursor, shown above its text |
 | `fieldcancel` | the field choice can be declined ("Don't activate") |

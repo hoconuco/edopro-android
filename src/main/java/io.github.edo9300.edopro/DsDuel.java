@@ -327,28 +327,19 @@ abstract class DsDuel extends DsChoice {
 
 	private int shownTurnKey = -1;
 
-	/** Whose turn it is: that side's life points sit in a lit frame, the turn label says it. */
+	/** Whose turn it is: a small lit bar at that side's edge; the other side is dimmed. */
 	void markTurn() {
 		final boolean mine = ds.turnPlayer == 0;
 		final boolean live = ds.turn > 0;
 		for (int side = 0; side < 2; side++) {
 			final TextView v = side == 0 ? statusSelf : statusOpp;
 			final boolean active = live && (side == 0) == mine;
-			if (active) {
-				final int c = side == 0 ? ds.T.lpSelf : ds.T.lpOpp;
-				final var bg = new HudDrawable();
-				bg.setCornerRadius(dp(5));
-				bg.setColor(Color.argb(56, Color.red(c), Color.green(c), Color.blue(c)));
-				bg.setStroke(dp(2), c);
-				v.setBackground(bg);
-			} else {
-				v.setBackground(null);
-			}
-			v.setPadding(dp(8), dp(3), dp(8), dp(3));
+			v.setBackground(active ? new TurnMark(side == 0 ? ds.T.lpSelf : ds.T.lpOpp, side == 0, dp(1)) : null);
+			v.setPadding(dp(side == 0 ? 10 : 0), dp(3), dp(side == 0 ? 0 : 10), dp(3));
 			v.setAlpha(!live || active ? 1f : 0.6f);
 		}
 		if (live) {
-			statusTurn.setText((mine ? "\u25C0 YOUR TURN" : "OPPONENT'S TURN \u25B6") + "  \u2022  " + ds.turn);
+			statusTurn.setText((mine ? "YOUR TURN" : "OPPONENT'S TURN") + "  \u2022  " + ds.turn);
 			statusTurn.setTextColor(mine ? ds.T.lpSelf : ds.T.lpOpp);
 		} else {
 			statusTurn.setTextColor(ds.T.highlight);
@@ -359,6 +350,46 @@ abstract class DsDuel extends DsChoice {
 			shownTurnKey = key;
 			Fx.pulse(mine ? statusSelf : statusOpp);
 			Fx.pulse(statusTurn);
+		}
+	}
+
+	/** The bar itself, with a faint glow around it. */
+	private static final class TurnMark extends android.graphics.drawable.Drawable {
+		private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+		private final android.graphics.RectF bar = new android.graphics.RectF();
+		private final int color;
+		private final boolean left;
+		private final float unit;
+
+		TurnMark(int color, boolean left, float unit) {
+			this.color = color;
+			this.left = left;
+			this.unit = unit;
+		}
+
+		@Override
+		public void draw(android.graphics.Canvas canvas) {
+			final var b = getBounds();
+			final float half = b.height() * 0.32f, x = left ? b.left + 2.5f * unit : b.right - 2.5f * unit;
+			for (int i = 2; i >= 0; i--) {
+				final float grow = i * unit;
+				paint.setColor(Color.argb(i == 0 ? 255 : 90 / (i + 1), Color.red(color), Color.green(color), Color.blue(color)));
+				bar.set(x - 1.5f * unit - grow, b.exactCenterY() - half - grow, x + 1.5f * unit + grow, b.exactCenterY() + half + grow);
+				canvas.drawRoundRect(bar, 1.5f * unit + grow, 1.5f * unit + grow, paint);
+			}
+		}
+
+		@Override
+		public void setAlpha(int alpha) {
+		}
+
+		@Override
+		public void setColorFilter(android.graphics.ColorFilter cf) {
+		}
+
+		@Override
+		public int getOpacity() {
+			return android.graphics.PixelFormat.TRANSLUCENT;
 		}
 	}
 }

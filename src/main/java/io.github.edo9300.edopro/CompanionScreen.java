@@ -698,7 +698,7 @@ final class CompanionScreen extends DsMenu {
 		key.append("|L").append(ds.cardListKind).append(ds.cardListTitle).append(ds.fieldCancel).append(ds.sorting).append(ds.settingsRaw.hashCode()).append("|P").append(ds.turnPlayer);
 		for (CardEntry c : ds.cardList)
 			key.append('|').append(c.code).append(c.selected ? '*' : ' ').append(c.order).append('o').append(c.ops);
-		key.append("|B").append(ds.backLabel).append(ds.cardOps);
+		key.append("|B").append(ds.backLabel).append(ds.cardOps).append("|F").append(ds.fieldPick);
 		if (ds.deckInfo != null)
 			key.append("|D").append(ds.deckInfo.editName).append(ds.deckInfo.name).append(ds.deckInfo.dirty).append(ds.deckInfo.main).append(',').append(ds.deckInfo.extra)
 					.append(',').append(ds.deckInfo.side).append(ds.deckInfo.banlist);
@@ -753,11 +753,11 @@ final class CompanionScreen extends DsMenu {
 			addLegend("\u271A", "Move");
 			addLegend("A", "Select");
 			addLegend("X", "Details");
-			addLegend("B", ds.backLabel.isEmpty() ? "Field" : ds.backLabel);
+			addLegend("B", ds.pickOpen ? "Back" : ds.backLabel.isEmpty() ? "Field" : ds.backLabel);
 		} else if (choiceActive || cardActions) {
 			// a question or card actions are open: A confirms, B cancels
 			addLegend("A", "Confirm");
-			addLegend("B", "Cancel");
+			addLegend("B", ds.pickOpen ? "Back" : "Cancel");
 			addLegend("\u271A", "Buttons");
 			addLegend("L2 R2", "Tabs");
 		} else {

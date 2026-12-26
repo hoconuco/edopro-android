@@ -155,6 +155,8 @@ abstract class DsBase extends Presentation {
 	boolean choiceActive = false;
 	boolean cardsDetailOn = false;
 	LinearLayout cardsButtons;
+	final List<View> cardAnswers = new ArrayList<>(); // Cancel, OK... under the open list
+	int shownFieldPick = -1;
 	int pickedCard = -1; // card of the open list whose actions are showing
 	View chatBar;
 	boolean pilesOpponent = false;

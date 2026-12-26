@@ -110,7 +110,7 @@ abstract class DsChoice extends DsNav {
 			cardsDetailOn = false;
 		refreshCardsDetail();
 		if (!choiceActive) {
-			pickedCard = -1;
+			pickedCard = shownFieldPick = -1;
 			ds.pickOpen = false;
 			if (wasChoosing) {
 				navFocus = null;
@@ -140,6 +140,12 @@ abstract class DsChoice extends DsNav {
 			cardsDetailOn = false; // the previous question's card text doesn't belong here
 			pickedCard = -1;
 		}
+		// a card clicked on the game screen is picked here too, and let go of when it is there
+		if (ds.fieldPick != shownFieldPick) {
+			shownFieldPick = ds.fieldPick;
+			pickedCard = ds.fieldPick;
+			cardsDetailOn = ds.fieldPick >= 0;
+		}
 		if (entering && !navRestore) // (still set: one question right after another)
 			navReturn.set(usable(navFocus) ? rectOf(navFocus) : navLast);
 		refreshCardsDetail();
@@ -159,6 +165,9 @@ abstract class DsChoice extends DsNav {
 		if (ds.fieldCancel)
 			answers.add(button("\u2715 Don't activate", 17, false, false, true, null,
 					() -> callNative(() -> EpNativeActivity.dualScreenPickCard(-1, false))));
+		cardAnswers.clear();
+		if (hasCards)
+			cardAnswers.addAll(answers);
 		final boolean stacked = !hasCards && answers.size() > 3; // effect lists: one per line
 		final boolean bigRow = !hasCards && !stacked;          // yes/no, attack/defense: big targets
 		LinearLayout bigLine = null;
@@ -172,8 +181,9 @@ abstract class DsChoice extends DsNav {
 			if (fresh)
 				Fx.flipIn(v, order++ * 60L);
 			if (bigRow) {
-				v.setMinimumHeight(dp(110));
-				final var lp = new LinearLayout.LayoutParams(0, dp(110), 1f);
+				final int tall = dp(answers.size() == 1 ? 64 : 110); // a lone OK or Cancel needs no giant target
+				v.setMinimumHeight(tall);
+				final var lp = new LinearLayout.LayoutParams(0, tall, 1f);
 				if (bigLine.getChildCount() > 0)
 					lp.leftMargin = dp(12);
 				bigLine.addView(v, lp);
@@ -181,10 +191,7 @@ abstract class DsChoice extends DsNav {
 				v.setMinimumHeight(dp(52));
 				choiceOptions.addView(v, matchWrap(dp(6)));
 			} else {
-				final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-				if (cardsButtons.getChildCount() > 0)
-					lp.leftMargin = dp(6);
-				cardsButtons.addView(v, lp);
+				addCardsButton(v);
 			}
 		}
 		cardsButtons.setVisibility(cardsButtons.getChildCount() > 0 ? View.VISIBLE : View.GONE);
@@ -223,7 +230,9 @@ abstract class DsChoice extends DsNav {
 		boolean anyOps = false;
 		for (CardEntry c : ds.cardList)
 			anyOps |= c.ops != 0;
-		choiceSub.setText(anyOps ? "Flashing cards can be used now \u2022 Hold a card for details" : ds.cardListKind.equals("field") ? "Select a card on the field \u2022 Hold a card for details"
+		// each card brings its own action: pick one, then use it
+		final boolean choosingEffect = anyOps && !viewing;
+		choiceSub.setText(choosingEffect ? "Select a card to activate its effect \u2022 Hold for details" : anyOps ? "Flashing cards can be used now \u2022 Hold a card for details" : ds.cardListKind.equals("field") ? "Select a card on the field \u2022 Hold a card for details"
 				: picking ? "Select a card \u2022 Hold for details" : "Hold a card for details");
 		choiceSub.setVisibility(View.VISIBLE);
 		View first = null, firstUsable = null;
@@ -264,7 +273,7 @@ abstract class DsChoice extends DsNav {
 				if (numbered && c.order == ordered)
 					Fx.pulse(tick); // the number just given pops
 			}
-			if (c.ops != 0) {
+			if (viewing && c.ops != 0) {
 				final var flash = new View(getContext());
 				final var fb = new HudDrawable();
 				fb.setCornerRadius(dp(2));
@@ -274,7 +283,7 @@ abstract class DsChoice extends DsNav {
 				Fx.blink(flash);
 			}
 			tile.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-			final var cap = label(11, c.ops != 0 ? ds.flashColor() : ds.T.subtle);
+			final var cap = label(11, viewing && c.ops != 0 ? ds.flashColor() : ds.T.subtle);
 			cap.setText(locationName(c));
 			cap.setGravity(Gravity.CENTER);
 			cap.setSingleLine(true);
@@ -283,8 +292,8 @@ abstract class DsChoice extends DsNav {
 			Fx.pressable(tile);
 			tile.setOnClickListener(v -> {
 				cardsDetailOn = true;
-				callNative(() -> EpNativeActivity.dualScreenPickCard(c.index, !picking));
-				if (viewing)
+				callNative(() -> EpNativeActivity.dualScreenPickCard(c.index, !picking || c.ops != 0));
+				if (viewing || c.ops != 0)
 					pickCard(c.ops != 0 ? c.index : -1);
 			});
 			tile.setOnLongClickListener(v -> {
@@ -311,7 +320,7 @@ abstract class DsChoice extends DsNav {
 						new Rect(0, 0, goal.getWidth(), goal.getHeight()), false)));
 			}
 		}
-		if (viewing)
+		if (viewing || choosingEffect)
 			bindPicked(false);
 		// the grid sizes its tiles from the visible height, known once laid out
 		choiceCardsScroll.post(cardsFlow::requestLayout);
@@ -327,12 +336,21 @@ abstract class DsChoice extends DsNav {
 	void dropPick() {
 		final int index = pickedCard;
 		pickCard(-1);
+		if (ds.cardListKind.equals("field"))
+			callNative(() -> EpNativeActivity.dualScreenPickCard(-2, true)); // on the game screen too
 		for (int i = 0; i < cardsFlow.getChildCount(); i++) {
 			final View v = cardsFlow.getChildAt(i);
 			if (v.getTag() instanceof CardEntry && ((CardEntry) v.getTag()).index == index)
 				navFocus = v;
 		}
 		updateRing();
+	}
+
+	private void addCardsButton(View v) {
+		final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+		if (cardsButtons.getChildCount() > 0)
+			lp.leftMargin = dp(6);
+		cardsButtons.addView(v, lp);
 	}
 
 	private void bindPicked(boolean moveFocus) {
@@ -352,17 +370,28 @@ abstract class DsChoice extends DsNav {
 				final boolean lead = cardsButtons.getChildCount() == 0;
 				final View b = button(op.getValue(), 17, false, true, true, lead ? "A" : null,
 						() -> callNative(() -> EpNativeActivity.dualScreenCardOp(index, bit)));
-				final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-				if (!lead)
-					lp.leftMargin = dp(6);
-				cardsButtons.addView(b, lp);
+				addCardsButton(b);
 			}
 			if (moveFocus && cardsButtons.getChildCount() > 0) {
 				navFocus = cardsButtons.getChildAt(0);
 				Fx.flipIn(navFocus, 0);
 			}
 		}
+		if (pickedCard < 0)
+			for (View v : cardAnswers)
+				addCardsButton(v); // nothing picked: the question's own answers
+		for (int i = 0; i < cardsFlow.getChildCount(); i++) {
+			final View tile = cardsFlow.getChildAt(i);
+			if (!(tile.getTag() instanceof CardEntry) || !(tile instanceof ViewGroup))
+				continue;
+			final CardEntry c = (CardEntry) tile.getTag();
+			final var bg = ((ViewGroup) tile).getChildAt(0).getBackground();
+			final boolean marked = c.selected || c.index == pickedCard;
+			if (bg instanceof HudDrawable)
+				((HudDrawable) bg).setStroke(dp(marked ? 3 : 1), marked ? ds.T.highlight : ds.T.border);
+		}
 		ds.pickOpen = pickedCard >= 0;
+		bindLegend();
 		cardsButtons.setVisibility(cardsButtons.getChildCount() > 0 ? View.VISIBLE : View.GONE);
 		choiceCardsScroll.post(cardsFlow::requestLayout); // the row takes or gives back some height
 	}
