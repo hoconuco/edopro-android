@@ -33,6 +33,8 @@ In a duel the left stick jumps from card to card (`updateSelection`, `fieldSpots
 the card, so hovering and clicking stay the game's own. "Free" in Settings, or a window on the game
 screen (`jumpWanted`), brings the old pointer back. The right stick moves a free cursor
 (`pad.floating`) unless the bottom screen has something to scroll (`reportScrolling`). The D-pad always belongs to the bottom screen.
+While it has the controller, B only goes back or cancels (`navBack`, `handleBack(true)`); pressing a stick
+(`PA_TOGGLE`) is what switches screens, and `guard_ms` keeps that press from counting as a tilt.
 A list that opens takes the controller and gives it back when it closes (`updateAutoNav`).
 
 Rules that keep this robust:
@@ -118,6 +120,7 @@ Before sharing the fork publicly, move `fork.jks` out of the repo.
 
 ## Third-party assets
 
-* Fira Sans (bottom-screen font) — SIL Open Font License, `src/main/assets/ds_fonts/FiraSans-OFL.txt`.
+* Oxanium, Exo 2, Chakra Petch and Orbitron (font choices, `DsFonts.java`) — SIL Open Font License,
+  unmodified, each with its license in `src/main/assets/ds_fonts/`.
 * Monochrome icons `res/drawable/ic_ds_*.xml` — Material Design Icons by Pictogrammers (Apache 2.0);
   the rock/paper/scissors hands are Font Awesome Free (CC BY 4.0, © Fonticons, Inc.).

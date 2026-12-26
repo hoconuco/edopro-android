@@ -547,8 +547,8 @@ public class EpNativeActivity extends NativeActivity {
 
 	/** Back button, asked by the game first: true when the second screen handled it. */
 	@SuppressWarnings("unused")
-	public boolean dualScreenBack() {
-		return dualScreen != null && dualScreen.back();
+	public boolean dualScreenBack(boolean soft) {
+		return dualScreen != null && dualScreen.back(soft);
 	}
 
 	@SuppressWarnings("unused")

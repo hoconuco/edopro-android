@@ -745,7 +745,14 @@ final class CompanionScreen extends DsMenu {
 			addLegend("A", "Select");
 			if (!ds.mode.equals("menu")) // no cards here to look at
 				addLegend("X", "Details");
-			addLegend("B", ds.pickOpen ? "Back" : !ds.backLabel.isEmpty() ? ds.backLabel : ds.mode.equals("duel") ? "Field" : "Top screen");
+			// B only goes back or cancels: no hint while there is nothing to go back from
+			if (ds.pickOpen || ds.mode.equals("menu"))
+				addLegend("B", "Back");
+			else if (!ds.backLabel.isEmpty())
+				addLegend("B", ds.backLabel);
+			else if (choiceActive || ds.pickerOpen || ds.confirmOpen || ds.viewerOpen)
+				addLegend("B", "Cancel");
+			addLegend("SWITCH", ds.mode.equals("duel") ? "Field" : "Top screen");
 		} else if (choiceActive || cardActions) {
 			// a question or card actions are open: A confirms, B cancels
 			addLegend("A", "Confirm");

@@ -126,6 +126,13 @@ abstract class DsMenu extends DsDeck {
 			buildThemes();
 		}));
 		themesList.addView(layoutRow, matchWrap(dp(8)));
+		themesList.addView(heading("Fonts"), matchWrap(dp(14)));
+		themesList.addView(fontCard("Interface", "Text on this screen", DsFonts.UI, ds.uiFont(), c -> ds.setUiFont(c)), matchWrap(dp(6)));
+		themesList.addView(fontCard("Title", match ? "Main menu title on the top screen"
+				: "Main menu title; needs \u201CMatch the game screen\u201D on", DsFonts.TITLE, ds.titleFont(), c -> {
+			ds.setTitleFont(c);
+			buildThemes();
+		}), matchWrap(dp(8)));
 		buildControls();
 		themesList.addView(heading("Theme"), matchWrap(dp(14)));
 		for (Theme theme : THEMES) {
@@ -348,6 +355,26 @@ abstract class DsMenu extends DsDeck {
 
 	interface IntText {
 		String text(int value);
+	}
+
+	private interface FontPick {
+		void pick(DsFonts.Choice c);
+	}
+
+	/** A choice of fonts, each name written in its own font. */
+	private View fontCard(String title, String help, DsFonts.Choice[] fonts, DsFonts.Choice current, FontPick pick) {
+		final var card = settingCard();
+		titled(card, title, help);
+		final var row = new FlowLayout(getContext(), dp(6));
+		row.align = -1;
+		for (DsFonts.Choice c : fonts) {
+			final View b = button(c.name, 15, true, c == current, true, null, () -> pick.pick(c));
+			final TextView t = (TextView) ((ViewGroup) b).getChildAt(0);
+			t.setTypeface(c.bold(getContext().getAssets()));
+			row.addView(b);
+		}
+		card.addView(row, matchWrap(dp(8)));
+		return card;
 	}
 
 	private LinearLayout settingCard() {

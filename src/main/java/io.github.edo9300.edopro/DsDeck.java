@@ -63,6 +63,13 @@ abstract class DsDeck extends DsDuel {
 	}
 
 
+	/** B in the main menu's Settings: ds.tab was changed, show it. */
+	void showTab() {
+		pickerKind = 0;
+		lastKey = null;
+		bindControls();
+	}
+
 	void cancelConfirm() {
 		pendingDeck = -1;
 		pendingExit = false;
@@ -122,26 +129,34 @@ abstract class DsDeck extends DsDuel {
 	void buildDeckPanel(LinearLayout root) {
 		deckPanel = panel();
 		deckPanel.setPadding(dp(8), dp(6), dp(8), dp(6));
-		// top: the card's name and copies
-		cardCount = label(16, ds.T.text);
-		cardCount.setSingleLine(true);
+		// one strip: the card's name and where its copies are, then - copies + and Side
+		final var strip = new LinearLayout(getContext());
+		strip.setOrientation(LinearLayout.HORIZONTAL);
+		strip.setGravity(Gravity.CENTER_VERTICAL);
+		final var about = new LinearLayout(getContext());
+		about.setOrientation(LinearLayout.VERTICAL);
+		cardCount = label(17, ds.T.text);
+		cardCount.setTypeface(uiBold());
+		cardCount.setMaxLines(2);
 		cardCount.setEllipsize(TextUtils.TruncateAt.END);
-		deckPanel.addView(cardCount);
-		// bottom: Category / Search / Reset on the left, SIDE / ADD / REMOVE on the right
-		final var actionRow = new LinearLayout(getContext());
-		actionRow.setOrientation(LinearLayout.HORIZONTAL);
-		actionRow.setGravity(Gravity.BOTTOM);
+		about.addView(cardCount);
+		cardWhere = label(12, ds.T.subtle);
+		cardWhere.setSingleLine(true);
+		about.addView(cardWhere);
+		strip.addView(about, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+		cardActions = new LinearLayout(getContext());
+		cardActions.setOrientation(LinearLayout.HORIZONTAL);
+		cardActions.setGravity(Gravity.CENTER_VERTICAL);
+		cardActions.setPadding(dp(10), 0, 0, 0);
+		strip.addView(cardActions);
+		deckPanel.addView(strip);
+		// Search tab: the filters get a row of their own
 		findSection = new LinearLayout(getContext());
 		findSection.setOrientation(LinearLayout.VERTICAL);
 		filterFlow = new FlowLayout(getContext(), dp(6));
 		filterFlow.align = -1;
 		findSection.addView(filterFlow);
-		actionRow.addView(findSection, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-		actionRow.addView(new View(getContext()), new LinearLayout.LayoutParams(0, 1, 1f));
-		cardFlow = new FlowLayout(getContext(), dp(6));
-		cardFlow.align = 1;
-		actionRow.addView(cardFlow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-		deckPanel.addView(actionRow, matchWrap(dp(4)));
+		deckPanel.addView(findSection, matchWrap(dp(6)));
 		toolsSection = new LinearLayout(getContext());
 		toolsSection.setOrientation(LinearLayout.VERTICAL);
 		toolsSection.addView(heading("Deck"), matchWrap(dp(6)));
@@ -233,26 +248,42 @@ abstract class DsDeck extends DsDuel {
 		confirmRow.setVisibility(pendingDeck >= 0 || pendingExit ? View.VISIBLE : View.GONE);
 
 		/* shown card: copies in deck + add/remove */
-		cardFlow.removeAllViews();
+		cardActions.removeAllViews();
+		cardWhere.setVisibility(View.GONE);
 		if (ds.cardState != null && ds.mode.equals("deck")) {
-			final int inDeck = ds.cardState.inMain + ds.cardState.inExtra;
-			// just the card's name and how many copies are in the deck
-			final var sb = new SpannableStringBuilder(ds.cardName);
-			sb.setSpan(new StyleSpan(Typeface.BOLD), 0, sb.length(), 0);
-			sb.append("   ");
-			final int s = sb.length();
-			sb.append(String.valueOf(inDeck + ds.cardState.inSide)).append("/").append(String.valueOf(ds.cardState.limit));
-			sb.setSpan(new StyleSpan(Typeface.BOLD), s, sb.length(), 0);
-			sb.setSpan(new ForegroundColorSpan(ds.cardState.limit == 0 ? ds.T.lpOpp : ds.T.highlight), s, sb.length(), 0);
-			if (ds.cardState.limit == 0)
-				sb.append("  Forbidden");
-			cardCount.setText(sb);
-			cardFlow.addView(button("\uFF0B Side", 15, true, false, ds.cardState.canAdd, null,
-					() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(1, 0))));
-			cardFlow.addView(button("\uFF0B Add", 15, true, true, ds.cardState.canAdd, null,
-					() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(0, 0))));
-			cardFlow.addView(button("\uFF0D Remove", 15, true, false, inDeck + ds.cardState.inSide > 0, null,
-					() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(2, 0))));
+			final var cs = ds.cardState;
+			final int copies = cs.inMain + cs.inExtra + cs.inSide;
+			cardCount.setText(ds.cardName);
+			final var where = new ArrayList<String>();
+			if (cs.inMain > 0)
+				where.add("Main " + cs.inMain);
+			if (cs.inExtra > 0)
+				where.add("Extra " + cs.inExtra);
+			if (cs.inSide > 0)
+				where.add("Side " + cs.inSide);
+			cardWhere.setText(cs.limit == 0 ? "Forbidden" : where.isEmpty() ? "Not in this deck" : TextUtils.join("  \u2022  ", where));
+			cardWhere.setTextColor(cs.limit == 0 ? ds.T.lpOpp : ds.T.subtle);
+			cardWhere.setVisibility(View.VISIBLE);
+			// the count sits between the two buttons that change it
+			final View less = button("\uFF0D", 18, true, false, copies > 0, null,
+					() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(2, 0)));
+			less.setContentDescription("Remove");
+			cardActions.addView(less);
+			final var n = label(18, cs.limit == 0 ? ds.T.lpOpp : ds.T.highlight);
+			n.setTypeface(uiBold());
+			n.setGravity(Gravity.CENTER);
+			n.setMinWidth(dp(50));
+			n.setText(copies + "/" + cs.limit);
+			cardActions.addView(n);
+			final View more = button("\uFF0B", 18, true, true, cs.canAdd, null,
+					() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(0, 0)));
+			more.setContentDescription("Add");
+			cardActions.addView(more);
+			final View side = button("\uFF0B Side", 15, true, false, cs.canAdd, null,
+					() -> callNative(() -> EpNativeActivity.dualScreenDeckCard(1, 0)));
+			final var sideLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
+			sideLp.leftMargin = dp(12);
+			cardActions.addView(side, sideLp);
 		} else {
 			cardCount.setText(ds.mode.equals("side") ? "Select cards on the top screen to move them to or from the Side Deck" : "");
 		}

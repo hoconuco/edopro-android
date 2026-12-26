@@ -260,7 +260,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		return Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1;
 	}
 
-	/* ---- the bottom screen's font: Fira Sans (OFL, bundled), Roboto if it can't be loaded ---- */
+	/* ---- the bottom screen's font (Settings > Appearance, see DsFonts) ---- */
 	private static Typeface fontRegular = Typeface.DEFAULT, fontBold = Typeface.DEFAULT_BOLD;
 
 	static Typeface uiRegular() {
@@ -271,20 +271,44 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		return fontBold;
 	}
 
-	private static void loadFonts(android.content.res.AssetManager assets) {
-		try {
-			fontRegular = Typeface.createFromAsset(assets, "ds_fonts/FiraSans-Regular.ttf");
-			fontBold = Typeface.createFromAsset(assets, "ds_fonts/FiraSans-SemiBold.ttf");
-		} catch (RuntimeException e) {
-			Log.w(TAG, "Bundled font not loaded, using the system one", e);
-		}
+	DsFonts.Choice uiFont() {
+		return DsFonts.find(DsFonts.UI, prefs.getString("font_ui", ""));
+	}
+
+	DsFonts.Choice titleFont() {
+		return DsFonts.find(DsFonts.TITLE, prefs.getString("font_title", ""));
+	}
+
+	private void loadFont() {
+		final DsFonts.Choice c = uiFont();
+		fontRegular = c.regular(activity.getAssets());
+		fontBold = c.bold(activity.getAssets());
+	}
+
+	void setUiFont(DsFonts.Choice c) {
+		if (c == uiFont())
+			return;
+		prefs.edit().putString("font_ui", c.id).apply();
+		loadFont();
+		// every label is made with its font: rebuild the screen, at the same place in the settings
+		final int at = presentation == null ? 0 : presentation.settingsView.getScrollY();
+		dismiss();
+		updatePresentation();
+		final CompanionScreen now = presentation;
+		if (now != null && at > 0)
+			ui.postDelayed(() -> now.settingsView.scrollTo(0, at), 120);
+	}
+
+	void setTitleFont(DsFonts.Choice c) {
+		prefs.edit().putString("font_title", c.id).apply();
+		applyGameBackground();
 	}
 
 	DualScreen(Activity activity) {
 		this.activity = activity;
-		loadFonts(activity.getAssets());
 		this.displayManager = (DisplayManager) activity.getSystemService(Context.DISPLAY_SERVICE);
 		this.prefs = activity.getSharedPreferences("dual_screen", Context.MODE_PRIVATE);
+		loadFont();
 		this.bindings = new PadBindings(prefs);
 		// new key: everyone starts on Abyss Blue once; a theme picked afterwards is kept
 		final String themeId = prefs.getString("theme_v2", "abyss");
@@ -322,6 +346,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		backgroundSent = true;
 		final int generation = ++backgroundGeneration;
 		final Theme theme = T;
+		final DsFonts.Choice titleFont = titleFont();
 		final boolean match = matchGameBackground();
 		final var size = new android.graphics.Point();
 		activity.getWindowManager().getDefaultDisplay().getRealSize(size);
@@ -337,7 +362,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					plain = new int[w * h];
 					bmp.getPixels(plain, 0, w, 0, 0, w, h);
 					// the main menu gets the title on top of the same backdrop
-					TitleArt.paint(canvas, w, h, theme.text, theme.highlight, theme.bgBottom);
+					TitleArt.paint(canvas, w, h, theme.text, theme.highlight, theme.bgBottom,
+							titleFont == DsFonts.TITLE[0] ? null : titleFont.bold(activity.getAssets()));
 					menu = new int[w * h];
 					bmp.getPixels(menu, 0, w, 0, 0, w, h);
 					bmp.recycle();
@@ -436,6 +462,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			case "B": return PadBindings.name(codes[1], nin);
 			case "Y": return PadBindings.name(codes[2], nin);
 			case "X": return PadBindings.name(codes[3], nin);
+			case "SWITCH": return PadBindings.name(codes[4], nin);
 			case "L": return PadBindings.name(codes[6], nin);
 			case "R": return PadBindings.name(codes[7], nin);
 			case "L2 R2": return PadBindings.name(codes[8], nin) + " " + PadBindings.name(codes[9], nin);
@@ -1002,8 +1029,8 @@ final class DualScreen implements DisplayManager.DisplayListener {
 	volatile boolean pickOpen = false; // a card of the open list shows its actions
 	volatile boolean viewerOpen = false, pickerOpen = false, confirmOpen = false, dirtyEditing = false;
 
-	/** Back button: close what this screen has open, or guard unsaved deck edits. */
-	boolean back() {
+	/** Back button: close what this screen has open, or guard unsaved deck edits (not when soft: B). */
+	boolean back(boolean soft) {
 		if (presentation == null)
 			return false;
 		if (viewerOpen) {
@@ -1025,7 +1052,16 @@ final class DualScreen implements DisplayManager.DisplayListener {
 			ui.post(() -> presentation.closePicker());
 			return true;
 		}
-		if (dirtyEditing) {
+		// Settings: back to the first tab, unless a question is waiting
+		if (mode.equals("menu") && tab != 0 && !presentation.choiceActive) {
+			ui.post(() -> {
+				tab = 0;
+				if (presentation != null)
+					presentation.showTab();
+			});
+			return true;
+		}
+		if (dirtyEditing && !soft) {
 			ui.post(() -> presentation.confirmExit());
 			return true;
 		}

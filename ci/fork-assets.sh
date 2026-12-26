@@ -25,6 +25,12 @@ find $ASSETS \( -name '*.md' -o -name 'COPYING*' -o -name 'LICENSE*' \) -exec mv
 mkdir -p $ASSETS/deck
 rm -rf $ASSETS/config/languages/Thai
 sed -i 's/dpi_scale = .*/dpi_scale = 2.000000/' $ASSETS/config/system.conf
+# Default skin on a new install; the name is a folder in skin/
+sed -i 's/^skin = .*/skin = Indigo/' $ASSETS/config/system.conf
+if [[ ! -d $ASSETS/skin/Indigo ]] || ! grep -q '^skin = Indigo' $ASSETS/config/system.conf; then
+	echo "::error::the Indigo skin couldn't be made the default"
+	exit 1
+fi
 
 # The game refuses to start without its text font (textfont in system.conf), so fail the build if it's missing.
 if [[ ! -s $ASSETS/fonts/NotoSansJP-Regular.otf ]]; then

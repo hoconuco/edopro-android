@@ -26,7 +26,7 @@ final class PadBindings {
 			new Action("cancel", "Cancel", "Declines a prompt or returns to the previous screen", false),
 			new Action("primary", "Primary action", "Performs the highlighted action on the bottom screen", false),
 			new Action("secondary", "Secondary action", "Performs the second card action, such as Set", false),
-			new Action("toggle", "Switch screens", "Moves control between the top and bottom screens", false),
+			new Action("toggle", "Switch screens", "Moves control between the top and bottom screens. The other stick and Select do the same while unassigned", false),
 			new Action("shortcut", "Shortcut", "Opens the Extra Deck in duels; saves in the deck editor", false),
 			new Action("phase_prev", "Previous phase", "Moves the text cursor left on the keyboard", false),
 			new Action("phase_next", "Next phase", "Moves the text cursor right on the keyboard", false),
@@ -51,7 +51,7 @@ final class PadBindings {
 			case 1: return nintendo ? KeyEvent.KEYCODE_BUTTON_A : KeyEvent.KEYCODE_BUTTON_B;
 			case 2: return nintendo ? KeyEvent.KEYCODE_BUTTON_X : KeyEvent.KEYCODE_BUTTON_Y;
 			case 3: return nintendo ? KeyEvent.KEYCODE_BUTTON_Y : KeyEvent.KEYCODE_BUTTON_X;
-			case 4: return KeyEvent.KEYCODE_BUTTON_SELECT;
+			case 4: return KeyEvent.KEYCODE_BUTTON_THUMBR;
 			case 5: return KeyEvent.KEYCODE_BUTTON_START;
 			case 6: return KeyEvent.KEYCODE_BUTTON_L1;
 			case 7: return KeyEvent.KEYCODE_BUTTON_R1;

@@ -129,8 +129,8 @@ abstract class DsBase extends Presentation {
 	TextView statusSelf, statusOpp, statusTurn;
 	// deck editor
 	LinearLayout deckHeader, deckPanel, confirmRow;
-	TextView deckName, deckStats, deckDirty, cardCount, confirmText;
-	FlowLayout cardFlow, filterFlow, deckFlow;
+	TextView deckName, deckStats, deckDirty, cardCount, cardWhere, confirmText;
+	FlowLayout filterFlow, deckFlow;
 	// chrome
 	LinearLayout legend;
 	final TextView[] tabs = new TextView[3];
@@ -184,7 +184,7 @@ abstract class DsBase extends Presentation {
 	int pickerKind = 0; // 0 none, 1 decks, 2 banlists (opened from the deck header)
 	ScrollView gridScroll;
 	LinearLayout gridBox;
-	LinearLayout deckChips, findSection, toolsSection;
+	LinearLayout deckChips, findSection, toolsSection, cardActions;
 
 	/* ---- small view factories ---- */
 

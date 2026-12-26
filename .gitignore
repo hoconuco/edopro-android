@@ -4,6 +4,8 @@ obj/
 release/
 bugreports/
 src/main/assets/**
+!src/main/assets/ds_fonts/
+!src/main/assets/ds_fonts/**
 |src/main/assets/cacert.pem
 .gradle/
 .id*/
