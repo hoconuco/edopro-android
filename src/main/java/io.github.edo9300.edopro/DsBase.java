@@ -117,7 +117,7 @@ abstract class DsBase extends Presentation {
 	LinearLayout settingsList;
 	String settingsBuilt = null;
 	int settingsOpenCombo = -1;
-	FlowLayout homeFlow;
+	LinearLayout homeGrid;
 	LinearLayout themesList;
 	// duel
 	LinearLayout status, actionsPanel, phaseRow, toolsRow, pilesRow;
@@ -251,6 +251,12 @@ abstract class DsBase extends Presentation {
 	/** A controller glyph, coloured like the Duo's face buttons. */
 	TextView glyph(String which) {
 		final var g = label(12, Color.WHITE);
+		if (which.equals("\u271A")) { // the D-pad: drawn, not a character
+			g.setBackground(new DpadDrawable());
+			g.setContentDescription("D-pad");
+			g.setLayoutParams(new LinearLayout.LayoutParams(dp(26), dp(26)));
+			return g;
+		}
 		g.setTypeface(uiBold());
 		g.setGravity(Gravity.CENTER);
 		which = ds.boundName(which); // the button the player put this on

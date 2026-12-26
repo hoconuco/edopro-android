@@ -321,11 +321,22 @@ abstract class DsMenu extends DsDeck {
 	}
 
 	void bindMenu(List<Control> menu) {
-		homeFlow.removeAllViews();
-		for (Control c : menu) {
-			final View b = button(c.label, 17, false, false, c.has(F_ENABLED), null, () -> click(c.index));
-			b.setMinimumWidth(dp(200));
-			homeFlow.addView(b);
+		homeGrid.removeAllViews();
+		LinearLayout row = null;
+		for (Control c : menu) { // two to a row, sharing the whole panel
+			if (row == null || row.getChildCount() == 2) {
+				row = new LinearLayout(getContext());
+				row.setOrientation(LinearLayout.HORIZONTAL);
+				final var rowLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+				rowLp.topMargin = dp(10);
+				homeGrid.addView(row, rowLp);
+			}
+			final View b = button(c.label, 24, false, false, c.has(F_ENABLED), null, () -> click(c.index));
+			b.setMinimumHeight(dp(76));
+			final var lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+			if (row.getChildCount() > 0)
+				lp.leftMargin = dp(10);
+			row.addView(b, lp);
 		}
 	}
 

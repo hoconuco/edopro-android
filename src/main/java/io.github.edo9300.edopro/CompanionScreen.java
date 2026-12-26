@@ -257,30 +257,21 @@ final class CompanionScreen extends DsMenu {
 
 		/* main menu home */
 		homeView = new ScrollView(getContext());
+		homeView.setFillViewport(true); // the buttons share all the height there is
 		final var home = new LinearLayout(getContext());
 		home.setOrientation(LinearLayout.VERTICAL);
-		home.setGravity(Gravity.CENTER_HORIZONTAL);
-		home.setPadding(0, dp(8), 0, dp(8));
-		final var title = label(30, ds.T.highlight);
-		title.setTypeface(uiBold());
-		title.setText("EDOPro DS");
-		title.setGravity(Gravity.CENTER);
-		title.setShadowLayer(dp(6), 0, 0, ds.T.glowA);
-		home.addView(title);
-		final var subtitle = label(13, ds.T.subtle);
+		home.setPadding(dp(4), dp(6), dp(4), dp(4));
+		final var subtitle = label(19, ds.T.text);
+		subtitle.setTypeface(uiBold());
 		subtitle.setText("Choose a mode to begin");
 		subtitle.setGravity(Gravity.CENTER);
-		home.addView(subtitle, matchWrap(dp(2)));
-		homeFlow = new FlowLayout(getContext(), dp(10));
-		home.addView(homeFlow, matchWrap(dp(16)));
-		final var tips = label(13, ds.T.subtle);
-		tips.setGravity(Gravity.CENTER);
-		tips.setLineSpacing(dp(3), 1f);
-		tips.setText("Press and hold a card's artwork to view it full size.\n"
-				+ "When playing older decks against the AI, set the banlist to N/A.\n"
-				+ "Deck edits can't be undone. Save often; unsaved decks are marked UNSAVED.");
-		home.addView(tips, matchWrap(dp(18)));
-		homeView.addView(home);
+		home.addView(subtitle, matchWrap(0));
+		homeGrid = new LinearLayout(getContext());
+		homeGrid.setOrientation(LinearLayout.VERTICAL);
+		final var gridLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+		gridLp.topMargin = dp(4);
+		home.addView(homeGrid, gridLp);
+		homeView.addView(home, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 		content.addView(homeView, new FrameLayout.LayoutParams(fill));
 
 		/* Settings: this screen's look (theme, buttons) first, then the game's own settings */
@@ -752,8 +743,9 @@ final class CompanionScreen extends DsMenu {
 		if (navOn) {
 			addLegend("\u271A", "Move");
 			addLegend("A", "Select");
-			addLegend("X", "Details");
-			addLegend("B", ds.pickOpen ? "Back" : ds.backLabel.isEmpty() ? "Field" : ds.backLabel);
+			if (!ds.mode.equals("menu")) // no cards here to look at
+				addLegend("X", "Details");
+			addLegend("B", ds.pickOpen ? "Back" : !ds.backLabel.isEmpty() ? ds.backLabel : ds.mode.equals("duel") ? "Field" : "Top screen");
 		} else if (choiceActive || cardActions) {
 			// a question or card actions are open: A confirms, B cancels
 			addLegend("A", "Confirm");

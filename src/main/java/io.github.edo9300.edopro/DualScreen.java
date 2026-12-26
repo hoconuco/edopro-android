@@ -314,54 +314,6 @@ final class DualScreen implements DisplayManager.DisplayListener {
 		applyGameBackground();
 	}
 
-	/** "EDOPro DS" wordmark for the game screen's main menu. */
-	static void paintTitle(Canvas canvas, Theme theme, int w, int h) {
-		final float size = h * 0.17f;
-		final var p = new Paint(Paint.ANTI_ALIAS_FLAG);
-		p.setTypeface(uiBold());
-		p.setTextSize(size);
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
-			p.setLetterSpacing(0.06f);
-		final String word = "EDOPro";
-		final float wordW = p.measureText(word);
-		// "DS" sits in a framed badge after the word
-		final var badge = new Paint(Paint.ANTI_ALIAS_FLAG);
-		badge.setTypeface(p.getTypeface());
-		badge.setTextSize(size * 0.62f);
-		final float dsW = badge.measureText("DS");
-		final float padX = size * 0.18f, gap = size * 0.22f;
-		final float total = wordW + gap + dsW + 2 * padX;
-		final float x = (w - total) / 2f, baseline = h * 0.40f;
-		// soft glow behind, then a vertical gradient fill
-		p.setColor(theme.highlight);
-		p.setShadowLayer(size * 0.35f, 0, 0, Color.argb(150, Color.red(theme.highlight), Color.green(theme.highlight), Color.blue(theme.highlight)));
-		canvas.drawText(word, x, baseline, p);
-		p.clearShadowLayer();
-		p.setShader(new LinearGradient(0, baseline - size, 0, baseline, theme.text, theme.highlight, Shader.TileMode.CLAMP));
-		canvas.drawText(word, x, baseline, p);
-		final float bx = x + wordW + gap, top = baseline - size * 0.74f, bottom = baseline + size * 0.06f;
-		final var frame = new Paint(Paint.ANTI_ALIAS_FLAG);
-		frame.setStyle(Paint.Style.STROKE);
-		frame.setStrokeWidth(size * 0.06f);
-		frame.setColor(theme.highlight);
-		canvas.drawRoundRect(new android.graphics.RectF(bx, top, bx + dsW + 2 * padX, bottom), size * 0.08f, size * 0.08f, frame);
-		badge.setColor(theme.highlight);
-		canvas.drawText("DS", bx + padX, baseline - size * 0.06f, badge);
-		// thin rule and tagline under the title
-		final var rule = new Paint(Paint.ANTI_ALIAS_FLAG);
-		rule.setShader(new LinearGradient(x, 0, x + total, 0, new int[]{Color.TRANSPARENT, theme.highlight, Color.TRANSPARENT}, null, Shader.TileMode.CLAMP));
-		rule.setStrokeWidth(Math.max(2f, size * 0.03f));
-		final float ry = baseline + size * 0.32f;
-		canvas.drawLine(x, ry, x + total, ry, rule);
-		final var tag = new Paint(Paint.ANTI_ALIAS_FLAG);
-		tag.setColor(theme.subtle);
-		tag.setTextSize(size * 0.2f);
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP)
-			tag.setLetterSpacing(0.4f);
-		tag.setTextAlign(Paint.Align.CENTER);
-		canvas.drawText("DUAL SCREEN EDITION", w / 2f, ry + size * 0.42f, tag);
-	}
-
 	boolean backgroundSent = false;
 	volatile int backgroundGeneration = 0;
 
@@ -385,7 +337,7 @@ final class DualScreen implements DisplayManager.DisplayListener {
 					plain = new int[w * h];
 					bmp.getPixels(plain, 0, w, 0, 0, w, h);
 					// the main menu gets the title on top of the same backdrop
-					paintTitle(canvas, theme, w, h);
+					TitleArt.paint(canvas, w, h, theme.text, theme.highlight, theme.bgBottom);
 					menu = new int[w * h];
 					bmp.getPixels(menu, 0, w, 0, 0, w, h);
 					bmp.recycle();
